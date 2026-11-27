@@ -1,5 +1,172 @@
 # CS279 Project
 
-Comparative study of AlphaFold 3 and Boltz-1 predictions for G protein-coupled receptor (GPCR) structures.
+Predict experimental GPCR complexes with AlphaFold 3 and compare their structures.
+The initial receptor is GPR84. Boltz-1 is planned; this version runs AF3 only.
 
-Initial receptor: GPR84.
+[Open the notebook in Colab](https://colab.research.google.com/github/LeontevKirill/CS279_project/blob/main/CS279_Project.ipynb)
+
+## Run in Colab
+
+1. Open `CS279_Project.ipynb` and select a GPU runtime with Python 3.13.
+2. Run **Load pipeline code and analysis dependencies**. This gets the current
+   repository code and installs the analysis package and PRODIGY.
+3. Run **Install AlphaFold 3 dependencies and weights**. This uses the class
+   notebook's `sokrypton/alphafold3` build, version 3.1.5, with official AF3 weights.
+4. Run **Choose experimental structure files from your PC** and select `.cif`,
+   `.mmcif`, or `.pdb` files. PDB files must contain full SEQRES records. The
+   pipeline uses the first coordinate model and the deposited coordinate assembly;
+   it does not generate symmetry mates or choose a biological assembly.
+5. Run **Select the receptor, ligands, and G-protein chains**. The GPR84 helper
+   drafts case definitions from entity annotations. Edit these Python definitions
+   as needed. Chain IDs are mmCIF **label IDs**, which can differ from author IDs.
+6. Set seeds, samples, templates, exclusions, and output directory in Python.
+7. Run **Run AlphaFold 3 and compute RMSD and PRODIGY scores**. The last cells
+   display the dataset and create a results ZIP file.
+
+The code remains in normal Python modules under `gpcr_pipeline/`. The notebook
+provides file upload, settings, and execution. After pulling changes into an
+already running Colab session, restart the session before importing changed modules.
+
+## Molecule selection
+
+The GPR84 draft includes all other proteins as auxiliary chains and all non-water
+small molecules as ligands. The inventory lists every selected molecule. Move
+cholesterol, salts, nucleotides, or other non-study molecules to `cofactor_ids`
+when appropriate. They will remain in the AF3 input without being counted as study
+ligands. Waters are excluded. This version supports proteins and small molecules,
+not nucleic-acid or branched-polymer inputs.
+
+For another receptor, supply explicit cases. This is also how to change a draft:
+
+```python
+from pathlib import Path
+from gpcr_pipeline import CaseSpec
+
+cases = [CaseSpec(
+    structure=Path("inputs/8J19.cif"),
+    receptor_chain="A",
+    receptor_name="GPR84",
+    ligand_ids=("F:SWO:401",),
+    gprotein_chains=("B", "C", "E"),
+    auxiliary_chains=("D",),
+)]
+```
+
+The G-protein chains form **one interaction partner** in PRODIGY. Other proteins,
+such as scFv stabilizers, can be included in AF3 as auxiliary chains but do not
+enter the reported RMSDs or PRODIGY calculation. An empty tuple means that the
+corresponding molecule is absent. There is no automatic G-protein docking step
+when a case has no G protein.
+
+## MSA and templates
+
+- The class AF3 fork queries the ColabFold/MMseqs2 server for unpaired and paired
+  protein MSAs. The run stops if a protein has no unpaired MSA hits; it does not
+  silently switch to a single sequence. MSA depths are saved.
+- The pipeline searches experimental PDB protein entities through RCSB sequence
+  search. It selects up to four templates per protein from different entries,
+  with at least 30% resolved query coverage. Search results use an identity cutoff
+  of 0.3 and an E-value cutoff of 0.001. Global BLOSUM62 alignments map the full
+  query and template sequences, including unresolved residues.
+- Every experimental PDB entry selected in the batch is excluded from template
+  search. Add other IDs to `excluded_template_ids` or set `max_template_date`
+  to impose a release cutoff. Cached search results include these settings in
+  their cache key. A chain with no usable template stops the run.
+- Templates contain one protein chain, not ligand coordinates or the original
+  receptor/G-protein arrangement. The AF3 input contains sequences and ligand CCD
+  codes. It does not contain the selected experimental coordinates.
+- Other structures of the same receptor can still be templates. This exclusion
+  does not remove structures from the predictor's training data and does not
+  establish an independent test of generalization to new receptors.
+
+Input sequences retain the deposited construct, including tags, mutations, and
+unresolved residues. CCD codes specify small-molecule chemistry. Unavailable CCD
+components or unsupported chemistry cause an error rather than molecule removal.
+
+## Prediction selection
+
+AF3 generates the requested samples for each seed. The pipeline picks the sample
+with the highest AF3 `ranking_score`; ties use the lowest seed and then sample ID.
+The experimental RMSD is **not** used to choose a sample. The selected structure
+and its confidence summary are copied to `AF3/selected/`; original AF3 outputs
+are retained for audit.
+
+## Dataset
+
+Each completed case has an **Experiment** row and an **AF3** row. `structure_id`
+links the rows to the input and result files. `dataset.json` uses JSON `null` for
+not-applicable values; `dataset.csv` uses empty fields.
+
+| Column | Meaning |
+| --- | --- |
+| `structure_id` | Unique case identifier shared by the two rows. |
+| `receptor` | Receptor name or deposited entity description. |
+| `ligand` | Selected ligand CCD codes, separated by `;`, or null. |
+| `g_protein` | Selected G-protein subunit descriptions, or null. |
+| `predictor` | `Experiment` or `AF3`. The predictor interface permits a future `Boltz-1` adapter. |
+| `rmsd_total` | Optimal global RMSD of receptor/G-protein backbone atoms plus selected ligand heavy atoms. |
+| `rmsd_ligands_receptor_aligned` | Ligand heavy-atom RMSD after receptor alignment, with no ligand refit. |
+| `rmsd_proteins_receptor_aligned` | G-protein backbone RMSD after receptor alignment, with no G-protein refit. |
+| `rmsd_receptor` | Optimal receptor backbone RMSD. |
+| `binding_energy_experimental` | PRODIGY estimate from the experimental receptor/G-protein complex. Repeated in both rows. |
+| `binding_energy_predicted` | PRODIGY estimate from the predicted complex. Null in the Experiment row. |
+
+All RMSDs are in **angstroms**. All experimental-row RMSDs are set to **0**,
+including absent components, as specified for this dataset. AF3-row ligand or
+G-protein RMSDs are null when that component is absent. Both energy columns are
+null when the case has no G protein.
+
+### Atom matching
+
+Protein RMSDs use **N, CA, C, O** backbone atoms. They use the same full-sequence
+positions in both structures, not author residue numbers or an alignment of
+coordinates. Unresolved experimental atoms have no comparison coordinate and
+are omitted. A missing predicted counterpart is an error. The chosen alternate
+conformer is the residue conformer with the largest summed occupancy; shared
+atoms are retained. Hydrogens, deuterium, and zero-occupancy atoms are excluded.
+
+Ligands match by the assigned chain and CCD atom name. These are atom-name RMSDs;
+chemically equivalent atom permutations are not minimized. Ligand placement is
+measured in the receptor frame, so independently fitting the ligand cannot hide
+a displaced pose. Multiple ligands or G-protein chains contribute one pooled,
+atom-weighted RMSD. Atom counts and the receptor transform are saved.
+
+### PRODIGY
+
+PRODIGY 2.5.1 computes a binding-energy **estimate**, not a measured affinity.
+Both inputs contain the same experimentally resolved receptor/G-protein heavy
+atoms. Ligands, cofactors, auxiliary proteins, and waters are omitted from this
+protein-protein estimator. A receptor/G-protein energy therefore depends on their
+structure, not directly on the presence of the ligand. PRODIGY requires standard
+amino acids and a protein interface; unsupported residues or no contacts stop
+the calculation instead of producing a false zero or an invented affinity.
+
+## Output files
+
+Each run saves `dataset.csv`, `dataset.json`, and `run_manifest.json`.
+Each case saves the experimental input, chain mappings, template IDs and source
+hashes, prepared AF3 inputs with MSAs, logs, selected prediction, RMSD atom counts,
+PRODIGY input PDB files, and PRODIGY results. A failed case writes `error.json` and
+raises the error. Completed cases remain saved. Existing runs are not overwritten;
+use a new output directory for another run.
+
+## Local analysis tests
+
+```text
+python -m pip install -e ".[test]"
+python -m pytest -q
+```
+
+The analysis tests use small synthetic structures, known coordinate transforms,
+and test-only predictor/affinity doubles. They do not download model weights or
+run AF3. Full inference and real PRODIGY execution require the Colab environment.
+`scripts/build_notebook.py` regenerates the notebook with visible Markdown titles.
+
+## Sources
+
+- [AF3 input format and templates](https://github.com/google-deepmind/alphafold3/blob/main/docs/input.md)
+- [Class AF3 fork, pinned runner](https://github.com/sokrypton/alphafold3/blob/v3.1.5/run_alphafold.py)
+- [RCSB sequence search](https://search.rcsb.org/)
+- [PRODIGY implementation](https://github.com/haddocking/prodigy)
+- [PRODIGY manual](https://wenmr.science.uu.nl/prodigy/manual)
+- [Official AF3 model parameter terms](https://github.com/google-deepmind/alphafold3/blob/main/WEIGHTS_TERMS_OF_USE.md)

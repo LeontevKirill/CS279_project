@@ -1,0 +1,118 @@
+import json
+from pathlib import Path
+import shutil
+
+import pytest
+
+from gpcr_pipeline.af3 import select_prediction
+from gpcr_pipeline.inputs import prepare_case
+from gpcr_pipeline.models import CaseSpec, PipelineSettings, Prediction
+from gpcr_pipeline.pipeline import run_pipeline, COLUMNS
+from gpcr_pipeline.structures import load_structure, single_chain_cif
+from gpcr_pipeline.templates import PdbTemplateSearch
+
+
+class FixtureTemplates:
+    def find(self, protein):
+        return [{'mmcif': single_chain_cif(protein, '8ABC'),
+                 'queryIndices': list(range(len(protein.sequence))),
+                 'templateIndices': list(range(len(protein.sequence)))}], [{'pdb_id': '8ABC'}]
+
+
+class FixturePredictor:
+    name = 'AF3'
+
+    def predict(self, case, output_dir):
+        output_dir.mkdir()
+        destination = output_dir / 'model.cif'
+        # The fake predictor is confined to tests; it checks orchestration only.
+        # Match AF3 chain assignment when the G protein is absent.
+        import gemmi
+        structure = gemmi.read_structure(str(case.reference.path))
+        for chain in structure[0]:
+            for residue in chain:
+                if residue.subchain == 'C':
+                    residue.subchain = case.ligand_map['C:LIG:401']
+        for entity in structure.entities:
+            if entity.entity_type == gemmi.EntityType.NonPolymer:
+                entity.subchains = [case.ligand_map['C:LIG:401']]
+        structure.make_mmcif_document().write_file(str(destination))
+        return Prediction(destination, 0.8, 1, 0, {})
+
+
+class FixtureAffinity:
+    def __init__(self):
+        self.calls = []
+
+    def estimate(self, path, receptor, partners):
+        self.calls.append((path, receptor, partners))
+        return {'ba_val': -10.0 if path.stem == 'experimental' else -9.0}
+
+
+@pytest.mark.parametrize('partner,ligand', [(True,True),(True,False),(False,True),(False,False)])
+def test_four_compositions_and_dataset_nulls(structure_factory, tmp_path, partner, ligand):
+    path = structure_factory('reference.cif', partner=partner, ligand=ligand)
+    data = load_structure(path)
+    case = CaseSpec(path, 'A', tuple(data.ligands), ('B',) if partner else (), receptor_name='Test receptor')
+    affinity = FixtureAffinity()
+    rows = run_pipeline([case], FixturePredictor(), PipelineSettings(output_dir=tmp_path / 'results'),
+                        affinity=affinity, template_search=FixtureTemplates())
+    experimental, predicted = rows
+    assert experimental['predictor'] == 'Experiment'
+    assert predicted['predictor'] == 'AF3'
+    assert all(experimental[column] == 0 for column in COLUMNS if column.startswith('rmsd_'))
+    assert experimental['binding_energy_predicted'] is None
+    assert predicted['binding_energy_experimental'] == (-10 if partner else None)
+    assert predicted['binding_energy_predicted'] == (-9 if partner else None)
+    assert (predicted['ligand'] is None) == (not ligand)
+    assert (predicted['g_protein'] is None) == (not partner)
+    assert len(affinity.calls) == (2 if partner else 0)
+    if partner:
+        assert affinity.calls[0][1:] == ('A', ('B',))
+        assert affinity.calls[0][0].exists()
+    saved = json.loads((tmp_path / 'results/dataset.json').read_text())
+    assert saved == rows
+    manifest = json.loads((tmp_path / 'results/run_manifest.json').read_text())
+    assert manifest['excluded_template_ids'] == ['9XYZ']
+
+
+def test_ranking_selection_uses_model_score_and_deterministic_ties(tmp_path):
+    (tmp_path / 'job_ranking_scores.csv').write_text('seed,sample,ranking_score\n2,0,0.9\n1,1,0.9\n1,0,0.1\n')
+    selected = tmp_path / 'seed-1_sample-1'
+    selected.mkdir()
+    (selected / 'job_seed-1_sample-1_model.cif').write_text('fixture')
+    (selected / 'job_seed-1_sample-1_summary_confidences.json').write_text('{}')
+    result = select_prediction(tmp_path, 'job')
+    assert (result.seed, result.sample) == (1, 1)
+
+
+def test_excluded_entry_never_becomes_a_template(structure_factory, tmp_path):
+    path = structure_factory('reference.cif')
+    search = PdbTemplateSearch(tmp_path / 'cache', {'9XYZ'})
+    search._search = lambda _: [{'identifier': '9XYZ_1'}]
+    with pytest.raises(ValueError, match='No usable templates'):
+        search.find(load_structure(path).proteins['A'])
+
+
+def test_template_indices_account_for_unresolved_residues(structure_factory, tmp_path):
+    path = structure_factory('reference.cif')
+    search = PdbTemplateSearch(tmp_path / 'cache', {'8ABC'}, maximum=1)
+    shutil.copy2(path, search.cache / '9XYZ.cif')
+    search._search = lambda _: [{'identifier': '9XYZ_1'}]
+    templates, audit = search.find(load_structure(path).proteins['A'])
+    assert templates[0]['queryIndices'] == [0,1,2,3]
+    assert templates[0]['templateIndices'] == [0,1,2,3]
+    assert audit[0]['resolved_query_coverage'] == 0.75
+
+
+def test_overlapping_roles_rejected(structure_factory):
+    path = structure_factory('reference.cif')
+    with pytest.raises(ValueError, match='overlap'):
+        prepare_case(CaseSpec(path, 'A', gprotein_chains=('A',)), PipelineSettings(), FixtureTemplates())
+
+
+def test_notebook_cells_compile():
+    notebook = json.loads((Path(__file__).parents[1] / 'CS279_Project.ipynb').read_text())
+    for index, cell in enumerate(notebook['cells']):
+        if cell['cell_type'] == 'code':
+            compile(''.join(cell['source']), f'notebook cell {index}', 'exec')

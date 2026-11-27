@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cs279-gpcr-pipeline"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2,<3",
+    "biopython==1.86",
+    "gemmi==0.7.4",
+    "requests==2.32.5",
+]
+
+[project.optional-dependencies]
+affinity = ["prodigy-prot==2.5.1"]
+test = ["pytest>=8,<10"]
+
+[tool.setuptools.packages.find]
+include = ["gpcr_pipeline*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

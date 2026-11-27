@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+inputs/
+results/
+.cache/
+af3_runtime/
+af3_native_weights/

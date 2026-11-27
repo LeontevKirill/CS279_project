@@ -1,0 +1,139 @@
+"""Batch orchestration and dataset output, independent of the predictor backend."""
+
+from dataclasses import asdict
+import hashlib
+import importlib.metadata
+import json
+import csv
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+from .affinity import ProdigyAffinity, write_affinity_pair
+from .inputs import prepare_case
+from .metrics import measure
+from .models import PipelineSettings
+from .structures import load_structure
+from .templates import PdbTemplateSearch
+
+
+COLUMNS = [
+    'structure_id', 'receptor', 'ligand', 'g_protein', 'predictor',
+    'rmsd_total', 'rmsd_ligands_receptor_aligned', 'rmsd_proteins_receptor_aligned',
+    'rmsd_receptor', 'binding_energy_experimental', 'binding_energy_predicted',
+]
+RMSD_COLUMNS = [column for column in COLUMNS if column.startswith('rmsd_')]
+
+
+def write_json(path, value):
+    path = Path(path)
+    path.write_text(json.dumps(value, indent=2, allow_nan=False, default=str), encoding='utf-8')
+
+
+def write_dataset(rows, directory):
+    directory = Path(directory)
+    write_json(directory / 'dataset.json', rows)
+    with (directory / 'dataset.csv').open('w', newline='', encoding='utf-8') as handle:
+        writer = csv.DictWriter(handle, fieldnames=COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def result_rows(case, predictor_name, metrics, experimental_energy, predicted_energy):
+    common = {
+        'structure_id': case.job_name,
+        'receptor': case.spec.receptor_name or case.reference.proteins[case.spec.receptor_chain].description,
+        'ligand': '; '.join(case.reference.ligands[key].ccd for key in case.spec.ligand_ids) or None,
+        'g_protein': '; '.join(case.reference.proteins[chain].description for chain in case.spec.gprotein_chains) or None,
+        'binding_energy_experimental': experimental_energy,
+    }
+    experimental = dict(common, predictor='Experiment', binding_energy_predicted=None,
+                        **{column: 0.0 for column in RMSD_COLUMNS})
+    predicted = dict(common, predictor=predictor_name, binding_energy_predicted=predicted_energy, **metrics)
+    return [experimental, predicted]
+
+
+def run_pipeline(cases, predictor, settings: PipelineSettings, affinity=None, template_search=None):
+    """Stop on errors and preserve completed cases. No fabricated scores or substitute models."""
+    cases = list(cases)
+    if not cases:
+        raise ValueError('Choose at least one experimental structure.')
+    if settings.num_recycles < 1 or settings.num_diffusion_samples < 1:
+        raise ValueError('Recycles and diffusion samples must be positive.')
+    output = Path(settings.output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    if (output / 'run_manifest.json').exists():
+        raise FileExistsError(f'{output} already contains a run. Use a new output_dir.')
+    references = [load_structure(case.structure) for case in cases]
+    excluded = {data.entry_id.upper() for data in references} | {x.upper() for x in settings.excluded_template_ids}
+    for data in references:
+        if not re.fullmatch(r'[0-9][A-Z0-9]{3}|PDB_[A-Z0-9]{8}', data.entry_id):
+            raise ValueError(f'{data.path}: a deposited PDB entry ID is required to exclude this reference from templates.')
+    search = template_search or PdbTemplateSearch(settings.cache_dir / 'templates', excluded,
+                                                 settings.max_templates, settings.max_template_date)
+    affinity = affinity or ProdigyAffinity(settings.temperature_c)
+    versions = {}
+    for package in ('gemmi', 'biopython', 'numpy', 'prodigy-prot', 'alphafold3-open'):
+        try:
+            versions[package] = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            versions[package] = None
+    revision = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True)
+    manifest = {'settings': asdict(settings), 'predictor': predictor.name,
+                'repository_commit': revision.stdout.strip() if revision.returncode == 0 else None,
+                'package_versions': versions, 'excluded_template_ids': sorted(excluded),
+                'cases': [asdict(case) for case in cases],
+                'units': {'rmsd': 'angstrom', 'binding_energy': 'kcal/mol'},
+                'definitions': {
+                    'rmsd_total': 'Independent global fit of receptor/G-protein backbone and selected ligand heavy atoms.',
+                    'rmsd_receptor': 'Receptor backbone after optimal receptor alignment.',
+                    'rmsd_ligands_receptor_aligned': 'Ligand heavy atoms after receptor fit; no ligand refit.',
+                    'rmsd_proteins_receptor_aligned': 'G-protein backbone after receptor fit; no G-protein refit.',
+                    'affinity': 'PRODIGY estimate on matching resolved receptor/G-protein heavy atoms; excludes other molecules.',
+                    'experimental_rmsd': 'All experimental RMSD columns are set to zero by definition.',
+                    'nulls': 'JSON null / empty CSV field means molecule or predicted energy is not applicable.',
+                }}
+    write_json(output / 'run_manifest.json', manifest)
+    rows, seen = [], set()
+    for number, spec in enumerate(cases, 1):
+        case_dir = None
+        try:
+            print(f'[{number}/{len(cases)}] Preparing {spec.structure}', flush=True)
+            case = prepare_case(spec, settings, search)
+            if case.job_name in seen:
+                raise ValueError('Duplicate case ID. Set distinct case_id values for different selections.')
+            seen.add(case.job_name)
+            case_dir = output / case.job_name
+            case_dir.mkdir(exist_ok=False)
+            shutil.copy2(spec.structure, case_dir / f'experimental{Path(spec.structure).suffix}')
+            write_json(case_dir / 'input_audit.json', {
+                'source_sha256': hashlib.sha256(Path(spec.structure).read_bytes()).hexdigest(),
+                'protein_chain_map': case.protein_map, 'ligand_chain_map': case.ligand_map,
+                'templates': case.template_audit,
+                'excluded_protein_chains': sorted(set(case.reference.proteins) - set(case.protein_map)),
+                'excluded_molecules': sorted(set(case.reference.ligands) - set(case.ligand_map)),
+            })
+            prediction = predictor.predict(case, case_dir / predictor.name)
+            predicted = load_structure(prediction.structure)
+            metrics, metric_audit = measure(case, predicted, settings.backbone_atoms)
+            write_json(case_dir / 'rmsd_audit.json', metric_audit)
+            experimental_energy = predicted_energy = None
+            if spec.gprotein_chains:
+                ref_path, pred_path, receptor, partners, count = write_affinity_pair(case, predicted, case_dir / 'prodigy')
+                reference_affinity = affinity.estimate(ref_path, receptor, partners)
+                predicted_affinity = affinity.estimate(pred_path, receptor, partners)
+                experimental_energy, predicted_energy = reference_affinity['ba_val'], predicted_affinity['ba_val']
+                write_json(case_dir / 'prodigy' / 'scores.json', {
+                    'experimental': reference_affinity, 'predicted': predicted_affinity,
+                    'matched_heavy_atoms': count,
+                })
+            case_rows = result_rows(case, predictor.name, metrics, experimental_energy, predicted_energy)
+            write_json(case_dir / 'datapoints.json', case_rows)
+            rows.extend(case_rows)
+            write_dataset(rows, output)
+        except Exception as error:
+            write_json(output / 'error.json', {'structure': str(spec.structure), 'case_directory': case_dir,
+                                              'type': type(error).__name__, 'message': str(error)})
+            raise
+    return rows

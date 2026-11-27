@@ -1,0 +1,99 @@
+"""Data exchanged between input, prediction, and analysis modules."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+import numpy as np
+
+
+@dataclass
+class Atom:
+    name: str
+    element: str
+    xyz: np.ndarray
+
+
+@dataclass
+class Protein:
+    chain_id: str  # mmCIF label_asym_id, not author chain ID.
+    author_chain_id: str
+    entity_id: str
+    description: str
+    sequence: str
+    monomers: list[str]
+    residues: dict[int, dict[str, Atom]]  # One-based full-sequence position.
+    residue_names: dict[int, str]
+    accessions: tuple[str, ...] = ()
+
+
+@dataclass
+class Ligand:
+    key: str
+    chain_id: str
+    ccd: str
+    atoms: dict[str, Atom]
+
+
+@dataclass
+class StructureData:
+    path: Path
+    entry_id: str
+    proteins: dict[str, Protein]
+    ligands: dict[str, Ligand]
+
+
+@dataclass(frozen=True)
+class CaseSpec:
+    structure: Path
+    receptor_chain: str
+    ligand_ids: tuple[str, ...] = ()
+    gprotein_chains: tuple[str, ...] = ()
+    auxiliary_chains: tuple[str, ...] = ()
+    cofactor_ids: tuple[str, ...] = ()
+    receptor_name: str | None = None
+    case_id: str | None = None
+
+
+@dataclass(frozen=True)
+class PipelineSettings:
+    output_dir: Path = Path("results")
+    cache_dir: Path = Path(".cache")
+    seeds: tuple[int, ...] = (1,)
+    num_recycles: int = 10
+    num_diffusion_samples: int = 5
+    max_templates: int = 4
+    max_template_date: str | None = None
+    excluded_template_ids: tuple[str, ...] = ()
+    temperature_c: float = 25.0
+    backbone_atoms: tuple[str, ...] = ("N", "CA", "C", "O")
+
+
+@dataclass
+class PreparedCase:
+    spec: CaseSpec
+    reference: StructureData
+    job_name: str
+    fold_input: dict
+    protein_map: dict[str, str]  # Experimental label chain -> AF3 chain.
+    ligand_map: dict[str, str]  # Experimental ligand key -> AF3 chain.
+    template_audit: list[dict] = field(default_factory=list)
+
+
+@dataclass
+class Prediction:
+    structure: Path
+    ranking_score: float
+    seed: int
+    sample: int
+    summary: dict
+
+
+class Predictor(Protocol):
+    name: str
+
+    def predict(self, case: PreparedCase, output_dir: Path) -> Prediction: ...
+
+
+class AffinityEstimator(Protocol):
+    def estimate(self, structure: Path, receptor: str, partners: tuple[str, ...]) -> dict: ...
