@@ -33,6 +33,7 @@ class Ligand:
     chain_id: str
     ccd: str
     atoms: dict[str, Atom]
+    name: str | None = None
 
 
 @dataclass
@@ -41,6 +42,7 @@ class StructureData:
     entry_id: str
     proteins: dict[str, Protein]
     ligands: dict[str, Ligand]
+    water_present: bool = False
 
 
 @dataclass(frozen=True)

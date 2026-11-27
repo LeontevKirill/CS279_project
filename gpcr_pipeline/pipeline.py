@@ -20,6 +20,7 @@ from .templates import PdbTemplateSearch
 
 COLUMNS = [
     'structure_id', 'receptor', 'ligand', 'g_protein', 'predictor',
+    'other_components', 'experimental_structure_url',
     'rmsd_total', 'rmsd_ligands_receptor_aligned', 'rmsd_proteins_receptor_aligned',
     'rmsd_receptor', 'binding_energy_experimental', 'binding_energy_predicted',
 ]
@@ -37,7 +38,20 @@ def write_dataset(rows, directory):
     with (directory / 'dataset.csv').open('w', newline='', encoding='utf-8') as handle:
         writer = csv.DictWriter(handle, fieldnames=COLUMNS)
         writer.writeheader()
-        writer.writerows(rows)
+        for row in rows:
+            writer.writerow(dict(row, other_components=json.dumps(row['other_components'], ensure_ascii=False)))
+
+
+def other_component_names(case):
+    """List remaining components in the reference, including those omitted from prediction."""
+    described_proteins = {case.spec.receptor_chain, *case.spec.gprotein_chains}
+    names = [protein.description for chain, protein in case.reference.proteins.items()
+             if chain not in described_proteins]
+    names.extend(ligand.name or ligand.ccd for key, ligand in case.reference.ligands.items()
+                 if key not in case.spec.ligand_ids)
+    if case.reference.water_present:
+        names.append('water')
+    return list(dict.fromkeys(names))
 
 
 def result_rows(case, predictor_name, metrics, experimental_energy, predicted_energy):
@@ -46,6 +60,8 @@ def result_rows(case, predictor_name, metrics, experimental_energy, predicted_en
         'receptor': case.spec.receptor_name or case.reference.proteins[case.spec.receptor_chain].description,
         'ligand': '; '.join(case.reference.ligands[key].ccd for key in case.spec.ligand_ids) or None,
         'g_protein': '; '.join(case.reference.proteins[chain].description for chain in case.spec.gprotein_chains) or None,
+        'other_components': other_component_names(case),
+        'experimental_structure_url': f'https://www.rcsb.org/structure/{case.reference.entry_id}',
         'binding_energy_experimental': experimental_energy,
     }
     experimental = dict(common, predictor='Experiment', binding_energy_predicted=None,

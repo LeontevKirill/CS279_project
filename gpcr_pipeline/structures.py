@@ -49,15 +49,21 @@ def load_structure(path: Path, model_index: int = 0) -> StructureData:
     else:
         block = gemmi.cif.read_file(str(path)).sole_block()
     descriptions = {r['id']: r.get('pdbx_description') or r['id'] for r in _category_rows(block, '_entity.')}
+    compound_names = {r['id']: r.get('name') for r in _category_rows(block, '_chem_comp.')}
+    for row in _category_rows(block, '_pdbx_entity_nonpoly.'):
+        if row.get('name'):
+            compound_names[row['comp_id']] = row['name']
     accessions = {}
     for row in _category_rows(block, '_struct_ref.'):
         if row.get('db_name') == 'UNP':
             accessions.setdefault(row['entity_id'], []).append(row['pdbx_db_accession'])
     entities = {sub: entity for entity in structure.entities for sub in entity.subchains}
     proteins, ligands = {}, {}
+    water_present = False
     for chain in structure[model_index]:
         for residue in chain:
             if residue.is_water():
+                water_present = True
                 continue
             sub = residue.subchain
             entity = entities.get(sub)
@@ -88,9 +94,9 @@ def load_structure(path: Path, model_index: int = 0) -> StructureData:
                 key = f'{sub}:{residue.name}:{residue.seqid}'
                 if key in ligands:
                     raise ValueError(f"Duplicate ligand {key}")
-                ligands[key] = Ligand(key, sub, residue.name, atoms)
+                ligands[key] = Ligand(key, sub, residue.name, atoms, compound_names.get(residue.name))
     entry_id = block.find_value('_entry.id') or structure.name
-    return StructureData(path, str(entry_id).strip("'\"").upper(), proteins, ligands)
+    return StructureData(path, str(entry_id).strip("'\"").upper(), proteins, ligands, water_present)
 
 
 def inspect_files(paths):

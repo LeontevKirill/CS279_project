@@ -104,6 +104,8 @@ not-applicable values; `dataset.csv` uses empty fields.
 | `ligand` | Selected ligand CCD codes, separated by `;`, or null. |
 | `g_protein` | Selected G-protein subunit descriptions, or null. |
 | `predictor` | `Experiment` or `AF3`. The predictor interface permits a future `Boltz-1` adapter. |
+| `other_components` | List of names of components in the experimental structure not listed as receptor, study ligand, or G protein. Includes auxiliary proteins, other small molecules, and water when present. Empty list if none. |
+| `experimental_structure_url` | RCSB PDB link to the experimental entry used as the reference. |
 | `rmsd_total` | Optimal global RMSD of receptor/G-protein backbone atoms plus selected ligand heavy atoms. |
 | `rmsd_ligands_receptor_aligned` | Ligand heavy-atom RMSD after receptor alignment, with no ligand refit. |
 | `rmsd_proteins_receptor_aligned` | G-protein backbone RMSD after receptor alignment, with no G-protein refit. |
@@ -115,6 +117,12 @@ All RMSDs are in **angstroms**. All experimental-row RMSDs are set to **0**,
 including absent components, as specified for this dataset. AF3-row ligand or
 G-protein RMSDs are null when that component is absent. Both energy columns are
 null when the case has no G protein.
+
+The two reference-description fields are the same in the Experiment and AF3 rows.
+`other_components` describes the experimental file, including components omitted
+from prediction. Names are taken from the deposited metadata, with CCD codes used
+when a small-molecule name is unavailable. Repeated names appear once. JSON stores
+this field as a list; CSV stores the list as JSON text within one cell.
 
 ### Atom matching
 
