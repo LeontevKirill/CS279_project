@@ -33,6 +33,7 @@ def build():
 
         Protein RMSDs use backbone atoms (N, CA, C, O). Ligand RMSDs use observed heavy atoms matched by CCD atom name.
         G-protein and ligand placement use the receptor alignment without a second fit.
+        Interface RMSDs use the receptor batch's consensus G-protein interface (natural receptor residues, UniProt numbering).
         All RMSDs are in angstroms. PRODIGY values are estimates in kcal/mol.
     '''))
     section('load-code', 'Load pipeline code and analysis dependencies', '''
@@ -130,7 +131,11 @@ PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
             max_template_date=None,
             excluded_template_ids=(),
             temperature_c=25.0,
+            interface_cutoff=10.0,
+            interface_consensus=0.8,
         )
+        # Cases with the same receptor UniProt accession form one receptor batch. Its G-protein
+        # interface comes from all G-protein-bound cases in the batch and is scored in every case.
         # Every PDB entry containing the same receptor is excluded automatically.
         # The GPR84 draft uses UniProt accession Q9NQS5.
         # Add other benchmark PDB IDs to excluded_template_ids if needed.

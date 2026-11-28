@@ -13,6 +13,53 @@ def _category_rows(block, prefix):
     return [dict(zip(category, values)) for values in zip(*category.values())]
 
 
+def _uniprot_positions(block):
+    """Map entity sequence positions to UniProt positions from the deposited alignment.
+
+    Returns {entity_id: {label_seq_id: (accession, uniprot_position)}}. Positions the depositors
+    list as differing from UniProt (engineered mutations, conflicts) are left out, so the map
+    covers only natural receptor residues. Tags, linkers, and fusion proteins have no UniProt
+    receptor position or map to another accession.
+    """
+    references = {row['id']: row for row in _category_rows(block, '_struct_ref.')
+                  if row.get('db_name') == 'UNP'}
+    result, alignments = {}, {}
+    for row in _category_rows(block, '_struct_ref_seq.'):
+        reference = references.get(row.get('ref_id'))
+        if reference is None:
+            continue
+        try:
+            begin, end = int(row['seq_align_beg']), int(row['seq_align_end'])
+            db_begin, db_end = int(row['db_align_beg']), int(row['db_align_end'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if end - begin != db_end - db_begin:
+            raise ValueError(f"Gapped UniProt alignment {row.get('align_id')} is not supported.")
+        accession = row.get('pdbx_db_accession') or reference['pdbx_db_accession']
+        positions = result.setdefault(reference['entity_id'], {})
+        for offset in range(end - begin + 1):
+            positions[begin + offset] = (accession, db_begin + offset)
+        alignments[row.get('align_id')] = reference['entity_id']
+    for row in _category_rows(block, '_struct_ref_seq_dif.'):
+        native, observed = row.get('db_mon_id'), row.get('mon_id')
+        if not native or native == observed:
+            continue  # Tags and linkers have no UniProt residue; they are already unmapped.
+        entity = alignments.get(row.get('align_id'))
+        try:
+            position = int(row['seq_num'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if entity is not None:
+            result.get(entity, {}).pop(position, None)
+            continue
+        # Without align_id, remove the position only where it maps to the same UniProt entry.
+        accession = row.get('pdbx_seq_db_accession_code')
+        for positions in result.values():
+            if positions.get(position, (None,))[0] == accession:
+                positions.pop(position)
+    return result
+
+
 def _residue_atoms(residue):
     # Select one alternate conformer for the whole residue; retain shared atoms.
     occupancies = {}
@@ -60,6 +107,7 @@ def load_structure(path: Path, model_index: int = 0, *, entity_id: str | None = 
     for row in _category_rows(block, '_struct_ref.'):
         if row.get('db_name') == 'UNP':
             accessions.setdefault(row['entity_id'], []).append(row['pdbx_db_accession'])
+    reference_positions = _uniprot_positions(block)
     entities = {sub: entity for entity in structure.entities for sub in entity.subchains}
     if entity_id is not None and not any(entity.name == entity_id for entity in structure.entities):
         raise ValueError(f'Entity {entity_id} does not exist in {path}')
@@ -91,7 +139,8 @@ def load_structure(path: Path, model_index: int = 0, *, entity_id: str | None = 
                     if not sequence or not set(sequence) <= set('ACDEFGHIKLMNPQRSTVWYX'):
                         raise ValueError(f"Unsupported protein sequence for chain {sub} in {path}")
                     proteins[sub] = Protein(sub, chain.name, entity.name, descriptions.get(entity.name, sub),
-                                            sequence, monomers, {}, {}, tuple(accessions.get(entity.name, [])))
+                                            sequence, monomers, {}, {}, tuple(accessions.get(entity.name, [])),
+                                            reference_positions.get(entity.name, {}))
                 protein = proteins[sub]
                 position = residue.label_seq
                 if position in protein.residues:

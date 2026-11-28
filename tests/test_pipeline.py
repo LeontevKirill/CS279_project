@@ -69,6 +69,11 @@ def test_four_compositions_and_dataset_nulls(structure_factory, tmp_path, partne
     assert experimental['binding_energy_predicted'] is None
     assert predicted['binding_energy_experimental'] == (-10 if partner else None)
     assert predicted['binding_energy_predicted'] == (-9 if partner else None)
+    for column in ('rmsd_interface_receptor_aligned', 'rmsd_interface_interface_aligned'):
+        if partner:
+            assert predicted[column] == pytest.approx(0, abs=1e-6)
+        else:
+            assert predicted[column] is None  # No G-protein-bound structure in the receptor batch.
     assert (predicted['ligand'] is None) == (not ligand)
     assert (predicted['g_protein'] is None) == (not partner)
     assert len(affinity.calls) == (2 if partner else 0)
@@ -80,6 +85,7 @@ def test_four_compositions_and_dataset_nulls(structure_factory, tmp_path, partne
     manifest = json.loads((tmp_path / 'results/run_manifest.json').read_text())
     assert manifest['excluded_template_ids'] == ['7XYZ', '9XYZ']
     assert manifest['excluded_receptor_accessions'] == ['P12345']
+    assert manifest['receptor_batches'][0]['interface_residues'] == ([11, 13, 14] if partner else None)
 
 
 class SecondFixturePredictor(FixturePredictor):

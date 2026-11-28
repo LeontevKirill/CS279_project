@@ -25,6 +25,8 @@ class Protein:
     residues: dict[int, dict[str, Atom]]  # One-based full-sequence position.
     residue_names: dict[int, str]
     accessions: tuple[str, ...] = ()
+    # Full-sequence position -> (UniProt accession, UniProt position); natural residues only.
+    reference_positions: dict[int, tuple[str, int]] = field(default_factory=dict)
 
 
 @dataclass
@@ -71,6 +73,8 @@ class PipelineSettings:
     excluded_template_ids: tuple[str, ...] = ()
     temperature_c: float = 25.0
     backbone_atoms: tuple[str, ...] = ("N", "CA", "C", "O")
+    interface_cutoff: float = 10.0  # Å, receptor heavy atom to G-protein heavy atom.
+    interface_consensus: float = 0.8  # Fraction of G-protein-bound structures in the receptor batch.
     pair_transition_shard_size: int = 512
     pair_attention_chunk_size: int = 64
     gpu_memory_fraction: float = 0.95

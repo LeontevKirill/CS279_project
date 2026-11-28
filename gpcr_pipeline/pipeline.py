@@ -12,6 +12,7 @@ import subprocess
 
 from .affinity import ProdigyAffinity, write_affinity_pair
 from .inputs import prepare_case
+from .interfaces import define_interface, interface_rmsds, natural_positions
 from .metrics import measure
 from .models import PipelineSettings
 from .structures import load_structure
@@ -22,7 +23,8 @@ COLUMNS = [
     'structure_id', 'receptor', 'ligand', 'g_protein', 'predictor',
     'other_components', 'experimental_structure_url',
     'rmsd_total', 'rmsd_ligands_receptor_aligned', 'rmsd_proteins_receptor_aligned',
-    'rmsd_receptor', 'binding_energy_experimental', 'binding_energy_predicted',
+    'rmsd_receptor', 'rmsd_interface_receptor_aligned', 'rmsd_interface_interface_aligned',
+    'binding_energy_experimental', 'binding_energy_predicted',
 ]
 RMSD_COLUMNS = [column for column in COLUMNS if column.startswith('rmsd_')]
 
@@ -97,7 +99,7 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
             raise ValueError(f'{data.path}: a deposited PDB entry ID is required to exclude this reference from templates.')
     search = template_search or PdbTemplateSearch(settings.cache_dir / 'templates', excluded,
                                                  settings.max_templates, settings.max_template_date)
-    receptor_accessions = set()
+    receptor_accessions, case_accessions = set(), []
     for spec, data in zip(cases, references, strict=True):
         accessions = spec.receptor_accessions or data.proteins[spec.receptor_chain].accessions
         if not accessions:
@@ -105,7 +107,33 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
         if not spec.receptor_accessions and len(accessions) > 1:
             raise ValueError(f'{spec.structure}: multiple UniProt IDs in the receptor construct; '
                              'set receptor_accessions to identify the receptor itself.')
+        if not natural_positions(data.proteins[spec.receptor_chain], accessions):
+            raise ValueError(f'{spec.structure}: the receptor chain has no UniProt residue mapping '
+                             f'for {sorted(accessions)}. Use the deposited mmCIF file.')
         receptor_accessions.update(accessions)
+        case_accessions.append(tuple(sorted(accessions)))
+    # Receptor batches: all cases of one receptor. Interfaces are fixed here, before prediction.
+    batches = {}
+    for spec, data, key in zip(cases, references, case_accessions, strict=True):
+        batches.setdefault(key, ([], []))
+        batches[key][0].append(spec)
+        batches[key][1].append(data)
+    interfaces, batch_manifest = {}, []
+    interface_dir = output / 'receptor_interfaces'
+    interface_dir.mkdir(exist_ok=True)
+    for key, (batch_cases, batch_references) in batches.items():
+        definition = define_interface(batch_cases, batch_references, key,
+                                      settings.interface_cutoff, settings.interface_consensus)
+        interfaces[key] = definition
+        path = interface_dir / f'{"_".join(key)}.json'
+        write_json(path, definition)
+        batch_manifest.append({'receptor_accessions': list(key), 'cases': [str(s.structure) for s in batch_cases],
+                               'interface_file': str(path),
+                               'interface_sha256': definition['sha256'] if definition else None,
+                               'interface_residues': definition['residues'] if definition else None})
+        print(f'Receptor batch {"/".join(key)}: {len(batch_cases)} case(s); G-protein interface: '
+              + (f'{len(definition["residues"])} residues from {len(definition["structures"])} bound structure(s).'
+                 if definition else 'none (no G-protein-bound structure).'), flush=True)
     receptor_entries = search.exclude_receptor_entries(receptor_accessions)
     missing_reference_ids = {data.entry_id for data in references} - receptor_entries
     if missing_reference_ids:
@@ -127,19 +155,28 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
                 'package_versions': versions, 'excluded_template_ids': sorted(excluded),
                 'excluded_receptor_accessions': sorted(receptor_accessions),
                 'cases': [asdict(case) for case in cases],
+                'receptor_batches': batch_manifest,
                 'units': {'rmsd': 'angstrom', 'binding_energy': 'kcal/mol'},
                 'definitions': {
                     'rmsd_total': 'Independent global fit of receptor/G-protein backbone and selected ligand heavy atoms.',
                     'rmsd_receptor': 'Receptor backbone after optimal receptor alignment.',
                     'rmsd_ligands_receptor_aligned': 'Ligand heavy atoms after receptor fit; no ligand refit.',
                     'rmsd_proteins_receptor_aligned': 'G-protein backbone after receptor fit; no G-protein refit.',
+                    'rmsd_interface_receptor_aligned': 'Receptor backbone at the batch G-protein interface residues '
+                                                       'after a fit on natural receptor residues.',
+                    'rmsd_interface_interface_aligned': 'Receptor backbone at the batch G-protein interface residues '
+                                                        'after a fit on those interface residues.',
+                    'interface': 'Natural receptor residues (UniProt numbering) with a heavy atom within '
+                                 'interface_cutoff of the G protein in >= interface_consensus of the batch\'s '
+                                 'G-protein-bound experimental structures. Interface atoms without coordinates '
+                                 'count as perfectly aligned (zero deviation, kept in the denominator).',
                     'affinity': 'PRODIGY estimate on matching resolved receptor/G-protein heavy atoms; excludes other molecules.',
                     'experimental_rmsd': 'All experimental RMSD columns are set to zero by definition.',
                     'nulls': 'JSON null / empty CSV field means molecule or predicted energy is not applicable.',
                 }}
     write_json(output / 'run_manifest.json', manifest)
     rows, seen = [], set()
-    for number, spec in enumerate(cases, 1):
+    for number, (spec, accessions) in enumerate(zip(cases, case_accessions, strict=True), 1):
         case_dir = None
         try:
             print(f'[{number}/{len(cases)}] Preparing {spec.structure}', flush=True)
@@ -163,6 +200,14 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
                 prediction = predictor.predict(case, predictor_dir)
                 predicted = load_structure(prediction.structure)
                 metrics, metric_audit = measure(case, predicted, settings.backbone_atoms)
+                definition = interfaces[accessions]
+                if definition is None:
+                    metrics.update(rmsd_interface_receptor_aligned=None, rmsd_interface_interface_aligned=None)
+                    metric_audit['interface'] = 'No G-protein-bound structure in the receptor batch.'
+                else:
+                    interface_metrics, metric_audit['interface'] = interface_rmsds(
+                        case, predicted, definition, accessions, settings.backbone_atoms)
+                    metrics.update(interface_metrics)
                 write_json(predictor_dir / 'rmsd_audit.json', metric_audit)
                 predicted_energy = None
                 if spec.gprotein_chains:

@@ -169,6 +169,8 @@ empty fields.
 | `rmsd_ligands_receptor_aligned` | Ligand heavy-atom RMSD after receptor alignment, with no ligand refit. |
 | `rmsd_proteins_receptor_aligned` | G-protein backbone RMSD after receptor alignment, with no G-protein refit. |
 | `rmsd_receptor` | Optimal receptor backbone RMSD. |
+| `rmsd_interface_receptor_aligned` | Receptor backbone RMSD at the receptor batch's G-protein interface residues, after a fit on all natural receptor residues. Measures interface shape and placement relative to the receptor. |
+| `rmsd_interface_interface_aligned` | Receptor backbone RMSD at the same interface residues, after a fit on those residues only. Measures local interface shape. |
 | `binding_energy_experimental` | PRODIGY estimate from the experimental receptor/G-protein complex. Repeated in all rows of the case. |
 | `binding_energy_predicted` | PRODIGY estimate from the predicted complex. Null in the Experiment row. |
 
@@ -197,6 +199,61 @@ chemically equivalent atom permutations are not minimized. Ligand placement is
 measured in the receptor frame, so independently fitting the ligand cannot hide
 a displaced pose. Multiple ligands or G-protein chains contribute one pooled,
 atom-weighted RMSD. Atom counts and the receptor transform are saved.
+
+### Receptor batches and the G-protein interface
+
+All cases whose receptor has the same UniProt accession form a **receptor batch**
+(for example, every GPR84 structure in a run). The G-protein interface is a
+property of the receptor, so it is defined once per batch from the experimental
+structures, before any prediction, and then scored in every case of the batch,
+including inactive or G-protein-free cases.
+
+1. **UniProt numbering.** Each receptor chain is mapped to UniProt positions with
+   the deposited sequence alignment (`_struct_ref_seq`). Only **natural receptor
+   residues** are used: tags, linkers, and fusion proteins (such as BRIL or LgBiT)
+   have no receptor UniProt position, and positions listed as differing from
+   UniProt (`_struct_ref_seq_dif`, e.g. engineered mutations) are removed. A
+   receptor chain without this mapping stops the run; use deposited mmCIF files.
+2. **Contacts.** In each G-protein-bound experimental structure of the batch, a
+   natural receptor residue is in contact if any of its heavy atoms is within
+   `interface_cutoff` (10 Å) of any heavy atom of the selected G-protein chains.
+   Each distinct structure and chain selection counts once.
+3. **Consensus.** The interface is the set of residues in contact in at least
+   `interface_consensus` (80%) of the batch's G-protein-bound structures. A residue
+   unresolved in a structure does not count as a contact there.
+4. **Scoring.** Both interface columns use receptor backbone atoms (N, CA, C, O) of
+   the interface residues. Interface atoms without a coordinate in the case
+   (outside the construct, replaced by a fusion, mutated, or unresolved) are
+   **assumed to align perfectly**: they add zero deviation but remain in the
+   denominator. This lowers the RMSD when many interface atoms are missing, so
+   `rmsd_audit.json` reports the compared and assumed-aligned atom counts.
+   The receptor-aligned column fits on natural receptor residues only, so fusion
+   proteins and tags do not influence the frame.
+
+The definition is saved in `receptor_interfaces/<accession>.json` with the
+per-residue contact fractions, contributing structures, and a SHA-256 hash that
+is also recorded in each case's `rmsd_audit.json` and in `run_manifest.json`.
+A batch without any G-protein-bound structure has no interface; its interface
+columns are null. The interface depends on which structures are in the run:
+adding or removing a G-protein-bound structure can change it.
+
+With the 11 GPR84 entries used during development (9 G-protein-bound), the
+interface is 79 residues at the cytoplasmic ends of TM1/ICL1, TM3/ICL2, TM5, TM6,
+and helix 8.
+
+**Assumption about construct modifications.** Experimental constructs differ from
+the native receptor: thermostabilizing mutations, truncations, tags, and fusion
+proteins. The interface columns score only natural receptor residues and assume
+that the remaining modifications do not change the conformation of those
+residues. This is reasonable for distant tags and for fusions in regions that are
+disordered anyway (in GPR84, ICL3 residues 221-308 are unresolved even in
+structures without a fusion), but it is an assumption. Fusions inside the
+cytoplasmic loops sit next to the G-protein interface and can bias the positions
+of TM5 and TM6. One check is to compare experimental structures of the same state
+that use different constructs.
+
+The existing `rmsd_receptor` column is unchanged and still fits all resolved
+receptor-chain residues, including fusion residues that are part of the chain.
 
 ### PRODIGY
 

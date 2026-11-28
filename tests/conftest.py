@@ -6,7 +6,7 @@ import pytest
 
 
 def write_structure(path: Path, ligand=True, partner=True, rotation=None, translation=None,
-                    ligand_shift=None, partner_shift=None):
+                    ligand_shift=None, partner_shift=None, uniprot=True, mutation_at=None):
     rotation = np.eye(3) if rotation is None else np.asarray(rotation)
     translation = np.zeros(3) if translation is None else np.asarray(translation)
     structure = gemmi.Structure()
@@ -72,6 +72,23 @@ def write_structure(path: Path, ligand=True, partner=True, rotation=None, transl
         'major_revision': ['1', '1'], 'minor_revision': ['0', '1'],
         'revision_date': ['2023-01-18', '2024-02-21'],
     })
+    if uniprot:
+        # Receptor positions 1-4 are UniProt P12345 residues 11-14; the partner is Q99999 1-4.
+        entities = ['1', '2'] if partner else ['1']
+        block = document.sole_block()
+        block.set_mmcif_category('_struct_ref.', {
+            'id': entities, 'db_name': ['UNP'] * len(entities), 'entity_id': entities,
+            'db_code': ['REC_HUMAN', 'GP_HUMAN'][:len(entities)],
+            'pdbx_db_accession': ['P12345', 'Q99999'][:len(entities)]})
+        block.set_mmcif_category('_struct_ref_seq.', {
+            'align_id': entities, 'ref_id': entities, 'seq_align_beg': ['1'] * len(entities),
+            'seq_align_end': ['4'] * len(entities), 'pdbx_db_accession': ['P12345', 'Q99999'][:len(entities)],
+            'db_align_beg': ['11', '1'][:len(entities)], 'db_align_end': ['14', '4'][:len(entities)]})
+        if mutation_at is not None:
+            block.set_mmcif_category('_struct_ref_seq_dif.', {
+                'align_id': ['1'], 'mon_id': ['ALA'], 'seq_num': [str(mutation_at)],
+                'pdbx_seq_db_accession_code': ['P12345'], 'db_mon_id': ['TRP'],
+                'details': ['engineered mutation']})
     document.write_file(str(path))
     return path
 
