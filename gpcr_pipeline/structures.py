@@ -106,7 +106,9 @@ def load_structure(path: Path, model_index: int = 0, *, entity_id: str | None = 
                     raise ValueError(f"Duplicate ligand {key}")
                 ligands[key] = Ligand(key, sub, residue.name, atoms, compound_names.get(residue.name))
     entry_id = block.find_value('_entry.id') or structure.name
-    return StructureData(path, str(entry_id).strip("'\"").upper(), proteins, ligands, water_present)
+    revision_history = block.get_mmcif_category('_pdbx_audit_revision_history.')
+    return StructureData(path, str(entry_id).strip("'\"").upper(), proteins, ligands,
+                         water_present, revision_history)
 
 
 def inspect_files(paths):
@@ -121,7 +123,7 @@ def inspect_files(paths):
             print(f'  Molecule {ligand.key}: {len(ligand.atoms)} heavy atoms')
 
 
-def single_chain_cif(protein: Protein, name: str) -> str:
+def single_chain_cif(protein: Protein, name: str, *, revision_history: dict | None = None) -> str:
     """Write an AF3 template with the full sequence, including unresolved residues."""
     structure = gemmi.Structure()
     structure.name = name
@@ -151,4 +153,7 @@ def single_chain_cif(protein: Protein, name: str) -> str:
         chain.add_residue(residue)
     model.add_chain(chain)
     structure.add_model(model)
-    return structure.make_mmcif_document().as_string()
+    document = structure.make_mmcif_document()
+    if revision_history:
+        document.sole_block().set_mmcif_category('_pdbx_audit_revision_history.', revision_history)
+    return document.as_string()

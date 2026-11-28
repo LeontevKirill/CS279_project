@@ -103,18 +103,26 @@ def test_template_indices_account_for_unresolved_residues(structure_factory, tmp
     assert templates[0]['queryIndices'] == [0,1,2,3]
     assert templates[0]['templateIndices'] == [0,1,2,3]
     assert audit[0]['resolved_query_coverage'] == 0.75
+    import gemmi
+    original_history = gemmi.cif.read_file(str(path)).sole_block().get_mmcif_category('_pdbx_audit_revision_history.')
+    template_history = gemmi.cif.read_string(templates[0]['mmcif']).sole_block().get_mmcif_category('_pdbx_audit_revision_history.')
+    assert template_history == original_history
+    assert audit[0]['release_date'] == '2023-01-18'
 
 
 def test_template_search_ignores_unrelated_amidated_peptide(structure_factory, tmp_path):
     import gemmi
 
     path = structure_factory('reference.cif')
-    query = load_structure(path).proteins['A']
+    reference = load_structure(path)
+    query = reference.proteins['A']
     structure = gemmi.read_structure(str(path))
     for entity in structure.entities:
         if entity.name == '2':
             entity.full_sequence = [*entity.full_sequence, 'NH2']
-    structure.make_mmcif_document().write_file(str(path))
+    document = structure.make_mmcif_document()
+    document.sole_block().set_mmcif_category('_pdbx_audit_revision_history.', reference.revision_history)
+    document.write_file(str(path))
     search = PdbTemplateSearch(tmp_path / 'cache', {'8ABC'}, maximum=1)
     shutil.copy2(path, search.cache / '9XYZ.cif')
     search._search = lambda _: [{'identifier': '9XYZ_1'}]
@@ -140,6 +148,20 @@ def test_template_entity_must_exist(structure_factory):
     path = structure_factory('reference.cif')
     with pytest.raises(ValueError, match='Entity 99 does not exist'):
         load_structure(path, entity_id='99')
+
+
+def test_missing_template_release_date_is_reported_before_inference(structure_factory, tmp_path):
+    import gemmi
+
+    path = structure_factory('reference.cif')
+    reference = load_structure(path)
+    # Gemmi's structure writer does not retain the source revision-history table.
+    gemmi.read_structure(str(path)).make_mmcif_document().write_file(str(path))
+    search = PdbTemplateSearch(tmp_path / 'cache', {'8ABC'}, maximum=1)
+    shutil.copy2(path, search.cache / '9XYZ.cif')
+    search._search = lambda _: [{'identifier': '9XYZ_1'}]
+    with pytest.raises(ValueError, match='revision-date metadata'):
+        search.find(reference.proteins['A'])
 
 
 def test_overlapping_roles_rejected(structure_factory):

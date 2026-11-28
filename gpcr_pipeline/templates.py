@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import date
 from pathlib import Path
 
 from Bio.Align import PairwiseAligner, substitution_matrices
@@ -93,9 +94,14 @@ class PdbTemplateSearch:
             covered = sum(index + 1 in chain.residues for index in template_indices)
             if covered < 3 or covered / len(protein.sequence) < 0.3:
                 continue
-            templates.append({'mmcif': single_chain_cif(chain, entry),
+            revision_dates = structure.revision_history.get('revision_date', [])
+            if not revision_dates or any(not value for value in revision_dates):
+                raise ValueError(f'Template source {entry} has no complete revision-date metadata.')
+            release_date = min(date.fromisoformat(value) for value in revision_dates).isoformat()
+            templates.append({'mmcif': single_chain_cif(chain, entry, revision_history=structure.revision_history),
                               'queryIndices': query_indices, 'templateIndices': template_indices})
             audit.append({'pdb_id': entry, 'entity_id': entity, 'chain_id': chain.chain_id,
+                          'release_date': release_date,
                           'resolved_query_coverage': covered / len(protein.sequence),
                           'source_sha256': hashlib.sha256(path.read_bytes()).hexdigest()})
             used_entries.add(entry)

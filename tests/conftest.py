@@ -66,7 +66,13 @@ def write_structure(path: Path, ligand=True, partner=True, rotation=None, transl
         chain.add_residue(residue)
         model.add_chain(chain)
     structure.add_model(model)
-    structure.make_mmcif_document().write_file(str(path))
+    document = structure.make_mmcif_document()
+    document.sole_block().set_mmcif_category('_pdbx_audit_revision_history.', {
+        'ordinal': ['1', '2'], 'data_content_type': ['Structure model', 'Structure model'],
+        'major_revision': ['1', '1'], 'minor_revision': ['0', '1'],
+        'revision_date': ['2023-01-18', '2024-02-21'],
+    })
+    document.write_file(str(path))
     return path
 
 

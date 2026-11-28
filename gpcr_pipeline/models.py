@@ -43,6 +43,7 @@ class StructureData:
     proteins: dict[str, Protein]
     ligands: dict[str, Ligand]
     water_present: bool = False
+    revision_history: dict[str, list] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -79,6 +79,8 @@ when a case has no G protein.
   Unrelated peptides, chemical groups, or nucleic acids in the downloaded complex
   are not processed as part of that template. Validation still applies to the
   selected entity and to experimental inputs.
+- Extracted templates retain the deposited revision-history table, including the
+  release date required by AF3. The release date is also recorded in the template audit.
 - Other structures of the same receptor can still be templates. This exclusion
   does not remove structures from the predictor's training data and does not
   establish an independent test of generalization to new receptors.
