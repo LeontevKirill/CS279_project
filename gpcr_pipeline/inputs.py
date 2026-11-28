@@ -29,7 +29,7 @@ def draft_gpr84_cases(paths):
                          and 'guanine nucleotide-binding protein' in p.description.lower())
         auxiliaries = tuple(c for c in data.proteins if c not in (receptors[0], *partners))
         cases.append(CaseSpec(Path(path), receptors[0], tuple(data.ligands), partners, auxiliaries,
-                              receptor_name='GPR84'))
+                              receptor_name='GPR84', receptor_accessions=('Q9NQS5',)))
     return cases
 
 

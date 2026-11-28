@@ -121,39 +121,3 @@ def inspect_files(paths):
                   f'{len(chain.sequence)} residues, {len(chain.residues)} resolved')
         for ligand in data.ligands.values():
             print(f'  Molecule {ligand.key}: {len(ligand.atoms)} heavy atoms')
-
-
-def single_chain_cif(protein: Protein, name: str, *, revision_history: dict | None = None) -> str:
-    """Write an AF3 template with the full sequence, including unresolved residues."""
-    structure = gemmi.Structure()
-    structure.name = name
-    entity = gemmi.Entity('1')
-    entity.entity_type = gemmi.EntityType.Polymer
-    entity.polymer_type = gemmi.PolymerType.PeptideL
-    entity.full_sequence = protein.monomers
-    entity.subchains = ['A']
-    structure.entities.append(entity)
-    model = gemmi.Model('1')
-    chain = gemmi.Chain('A')
-    for position, atoms in sorted(protein.residues.items()):
-        residue = gemmi.Residue()
-        residue.name = protein.residue_names[position]
-        residue.seqid = gemmi.SeqId(position, ' ')
-        residue.label_seq = position
-        residue.subchain = 'A'
-        residue.entity_id = '1'
-        residue.entity_type = gemmi.EntityType.Polymer
-        for atom in atoms.values():
-            output_atom = gemmi.Atom()
-            output_atom.name = atom.name
-            output_atom.element = gemmi.Element(atom.element)
-            output_atom.pos = gemmi.Position(*atom.xyz)
-            output_atom.occ = 1.0
-            residue.add_atom(output_atom)
-        chain.add_residue(residue)
-    model.add_chain(chain)
-    structure.add_model(model)
-    document = structure.make_mmcif_document()
-    if revision_history:
-        document.sole_block().set_mmcif_category('_pdbx_audit_revision_history.', revision_history)
-    return document.as_string()

@@ -26,7 +26,8 @@ def build():
 
     cells.append(cell('markdown', 'pipeline-description', '''
         Select experimental structures from your PC. Each case produces an Experiment row and an AF3 row.
-        AF3 uses MSA and PDB templates; all experimental PDB entries in the batch are excluded from template search.
+        AF3 uses MSA and PDB templates. Every PDB entry containing the same receptor is excluded from template search,
+        including templates for G-protein and antibody chains. Receptor identity uses its UniProt accession.
         The highest AF3 ranking score selects the prediction.
 
         Protein RMSDs use backbone atoms (N, CA, C, O). Ligand RMSDs use observed heavy atoms matched by CCD atom name.
@@ -87,6 +88,7 @@ def build():
         #     structure=INPUT_DIR / "8J19.cif",
         #     receptor_chain="A",
         #     receptor_name="GPR84",
+        #     receptor_accessions=("Q9NQS5",),
         #     ligand_ids=("F:SWO:401",),
         #     gprotein_chains=("B", "C", "E"),
         #     auxiliary_chains=("D",),
@@ -118,7 +120,8 @@ PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
             excluded_template_ids=(),
             temperature_c=25.0,
         )
-        # The batch's experimental entries are excluded from templates automatically.
+        # Every PDB entry containing the same receptor is excluded automatically.
+        # The GPR84 draft uses UniProt accession Q9NQS5.
         # Add other benchmark PDB IDs to excluded_template_ids if needed.
         # Set max_template_date="YYYY-MM-DD" to add a template release cutoff.
     ''')

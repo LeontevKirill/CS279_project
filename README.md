@@ -46,6 +46,7 @@ cases = [CaseSpec(
     structure=Path("inputs/8J19.cif"),
     receptor_chain="A",
     receptor_name="GPR84",
+    receptor_accessions=("Q9NQS5",),
     ligand_ids=("F:SWO:401",),
     gprotein_chains=("B", "C", "E"),
     auxiliary_chains=("D",),
@@ -68,22 +69,24 @@ when a case has no G protein.
   with at least 30% resolved query coverage. Search results use an identity cutoff
   of 0.3 and an E-value cutoff of 0.001. Global BLOSUM62 alignments map the full
   query and template sequences, including unresolved residues.
-- Every experimental PDB entry selected in the batch is excluded from template
-  search. Add other IDs to `excluded_template_ids` or set `max_template_date`
+- Every PDB entry containing the same receptor is excluded from template search,
+  even when searching for G-protein or antibody templates. The pipeline looks up
+  experimental entries by the receptor's UniProt accession and refreshes that
+  lookup for each run. The GPR84 draft uses `Q9NQS5`. For other receptors the
+  accession comes from the deposited metadata, or from `CaseSpec.receptor_accessions`.
+  Missing or ambiguous receptor identity stops the run. Add other IDs to `excluded_template_ids` or set `max_template_date`
   to impose a release cutoff. Cached search results include these settings in
   their cache key. A chain with no usable template stops the run.
 - Templates contain one protein chain, not ligand coordinates or the original
   receptor/G-protein arrangement. The AF3 input contains sequences and ligand CCD
   codes. It does not contain the selected experimental coordinates.
-- Candidate extraction reads only the protein entity returned by sequence search.
-  Unrelated peptides, chemical groups, or nucleic acids in the downloaded complex
-  are not processed as part of that template. Validation still applies to the
-  selected entity and to experimental inputs.
-- Extracted templates retain the deposited revision-history table, including the
-  release date required by AF3. The release date is also recorded in the template audit.
-- Other structures of the same receptor can still be templates. This exclusion
-  does not remove structures from the predictor's training data and does not
-  establish an independent test of generalization to new receptors.
+- AF3's own structure parser reads candidate files. Its chain filter extracts the
+  matching protein entity, retaining unresolved residues, and its mmCIF writer
+  retains the release date. There is no custom template writer.
+- Every serialized template is read again by AF3 and passed through AF3's
+  `get_polymer_features` before MSA generation or GPU inference. This checks the
+  actual template feature conversion, including residue mapping and atom coordinates.
+- Excluding templates does not remove structures from the predictor's training data.
 
 Input sequences retain the deposited construct, including tags, mutations, and
 unresolved residues. CCD codes specify small-molecule chemistry. Unavailable CCD
@@ -172,8 +175,10 @@ python -m pytest -q
 ```
 
 The analysis tests use small synthetic structures, known coordinate transforms,
-and test-only predictor/affinity doubles. They do not download model weights or
-run AF3. Full inference and real PRODIGY execution require the Colab environment.
+and test-only predictor/affinity doubles. Template integration tests use the real
+AF3 parser and feature code when AF3 is installed; otherwise those tests are
+explicitly skipped. Tests do not download model weights or run neural-network
+inference. Full inference and real PRODIGY execution require the Colab environment.
 `scripts/build_notebook.py` regenerates the notebook with visible Markdown titles.
 
 ## Sources

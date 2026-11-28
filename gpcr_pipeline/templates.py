@@ -2,14 +2,13 @@
 
 import hashlib
 import json
-from datetime import date
 from pathlib import Path
 
 from Bio.Align import PairwiseAligner, substitution_matrices
 import requests
 
 from .models import Protein
-from .structures import load_structure, single_chain_cif
+from .af3_templates import Af3TemplateReader
 
 
 def sequence_mapping(query: str, template: str) -> tuple[list[int], list[int]]:
@@ -38,6 +37,33 @@ class PdbTemplateSearch:
         self.maximum = maximum
         self.max_date = max_date
         self.session = session or requests.Session()
+        self.reader = Af3TemplateReader()
+
+    def exclude_receptor_entries(self, accessions: set[str]) -> set[str]:
+        """Exclude whole PDB entries containing any specified receptor accession."""
+        if not accessions:
+            raise ValueError('Provide the receptor UniProt accession to exclude all structures of that receptor.')
+        query = {
+            'query': {'type': 'group', 'logical_operator': 'and', 'nodes': [
+                {'type': 'terminal', 'service': 'text', 'parameters': {
+                    'attribute': 'rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers.database_name',
+                    'operator': 'exact_match', 'value': 'UniProt'}},
+                {'type': 'terminal', 'service': 'text', 'parameters': {
+                    'attribute': 'rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers.database_accession',
+                    'operator': 'in', 'value': sorted(accessions)}},
+            ]},
+            'return_type': 'entry',
+            'request_options': {'return_all_hits': True, 'results_content_type': ['experimental']},
+        }
+        # Refresh on each run: newly released receptor entries must also be excluded.
+        response = self.session.post('https://search.rcsb.org/rcsbsearch/v2/query', json=query, timeout=90)
+        if response.status_code == 204:
+            identifiers = set()
+        else:
+            response.raise_for_status()
+            identifiers = {hit['identifier'].upper() for hit in response.json().get('result_set', [])}
+        self.excluded.update(identifiers)
+        return identifiers
 
     def _search(self, sequence):
         nodes = [{
@@ -83,25 +109,18 @@ class PdbTemplateSearch:
                 response = self.session.get(f'https://files.rcsb.org/download/{entry}.cif', timeout=90)
                 response.raise_for_status()
                 path.write_text(response.text, encoding='utf-8')
-            structure = load_structure(path, entity_id=entity)
-            if structure.entry_id in self.excluded:
+            chain = self.reader.read(path, entity)
+            if chain is None:
                 continue
-            chains = [chain for chain in structure.proteins.values() if chain.entity_id == entity]
-            if not chains:
-                continue  # A search hit without a resolved protein chain cannot be a template.
-            chain = max(chains, key=lambda value: len(value.residues))
+            if chain.entry_id in self.excluded:
+                continue
             query_indices, template_indices = sequence_mapping(protein.sequence, chain.sequence)
-            covered = sum(index + 1 in chain.residues for index in template_indices)
+            covered = sum(index in chain.resolved_indices for index in template_indices)
             if covered < 3 or covered / len(protein.sequence) < 0.3:
                 continue
-            revision_dates = structure.revision_history.get('revision_date', [])
-            if not revision_dates or any(not value for value in revision_dates):
-                raise ValueError(f'Template source {entry} has no complete revision-date metadata.')
-            release_date = min(date.fromisoformat(value) for value in revision_dates).isoformat()
-            templates.append({'mmcif': single_chain_cif(chain, entry, revision_history=structure.revision_history),
-                              'queryIndices': query_indices, 'templateIndices': template_indices})
+            templates.append(chain.to_input(len(protein.sequence), query_indices, template_indices))
             audit.append({'pdb_id': entry, 'entity_id': entity, 'chain_id': chain.chain_id,
-                          'release_date': release_date,
+                          'release_date': chain.release_date, 'validated_by': 'AF3 get_polymer_features',
                           'resolved_query_coverage': covered / len(protein.sequence),
                           'source_sha256': hashlib.sha256(path.read_bytes()).hexdigest()})
             used_entries.add(entry)

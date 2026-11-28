@@ -56,6 +56,7 @@ class CaseSpec:
     cofactor_ids: tuple[str, ...] = ()
     receptor_name: str | None = None
     case_id: str | None = None
+    receptor_accessions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -8,13 +8,17 @@ from gpcr_pipeline.af3 import select_prediction
 from gpcr_pipeline.inputs import prepare_case
 from gpcr_pipeline.models import CaseSpec, PipelineSettings, Prediction
 from gpcr_pipeline.pipeline import run_pipeline, COLUMNS
-from gpcr_pipeline.structures import load_structure, single_chain_cif
+from gpcr_pipeline.structures import load_structure
 from gpcr_pipeline.templates import PdbTemplateSearch
 
 
 class FixtureTemplates:
+    def exclude_receptor_entries(self, accessions):
+        assert accessions == {'P12345'}
+        return {'9XYZ', '7XYZ'}
+
     def find(self, protein):
-        return [{'mmcif': single_chain_cif(protein, '8ABC'),
+        return [{'mmcif': 'data_test_only\n',
                  'queryIndices': list(range(len(protein.sequence))),
                  'templateIndices': list(range(len(protein.sequence)))}], [{'pdb_id': '8ABC'}]
 
@@ -53,7 +57,8 @@ class FixtureAffinity:
 def test_four_compositions_and_dataset_nulls(structure_factory, tmp_path, partner, ligand):
     path = structure_factory('reference.cif', partner=partner, ligand=ligand)
     data = load_structure(path)
-    case = CaseSpec(path, 'A', tuple(data.ligands), ('B',) if partner else (), receptor_name='Test receptor')
+    case = CaseSpec(path, 'A', tuple(data.ligands), ('B',) if partner else (),
+                    receptor_name='Test receptor', receptor_accessions=('P12345',))
     affinity = FixtureAffinity()
     rows = run_pipeline([case], FixturePredictor(), PipelineSettings(output_dir=tmp_path / 'results'),
                         affinity=affinity, template_search=FixtureTemplates())
@@ -73,7 +78,8 @@ def test_four_compositions_and_dataset_nulls(structure_factory, tmp_path, partne
     saved = json.loads((tmp_path / 'results/dataset.json').read_text())
     assert saved == rows
     manifest = json.loads((tmp_path / 'results/run_manifest.json').read_text())
-    assert manifest['excluded_template_ids'] == ['9XYZ']
+    assert manifest['excluded_template_ids'] == ['7XYZ', '9XYZ']
+    assert manifest['excluded_receptor_accessions'] == ['P12345']
 
 
 def test_ranking_selection_uses_model_score_and_deterministic_ties(tmp_path):
@@ -95,6 +101,7 @@ def test_excluded_entry_never_becomes_a_template(structure_factory, tmp_path):
 
 
 def test_template_indices_account_for_unresolved_residues(structure_factory, tmp_path):
+    pytest.importorskip('alphafold3')
     path = structure_factory('reference.cif')
     search = PdbTemplateSearch(tmp_path / 'cache', {'8ABC'}, maximum=1)
     shutil.copy2(path, search.cache / '9XYZ.cif')
@@ -106,11 +113,12 @@ def test_template_indices_account_for_unresolved_residues(structure_factory, tmp
     import gemmi
     original_history = gemmi.cif.read_file(str(path)).sole_block().get_mmcif_category('_pdbx_audit_revision_history.')
     template_history = gemmi.cif.read_string(templates[0]['mmcif']).sole_block().get_mmcif_category('_pdbx_audit_revision_history.')
-    assert template_history == original_history
+    assert min(template_history['revision_date']) == min(original_history['revision_date'])
     assert audit[0]['release_date'] == '2023-01-18'
 
 
 def test_template_search_ignores_unrelated_amidated_peptide(structure_factory, tmp_path):
+    pytest.importorskip('alphafold3')
     import gemmi
 
     path = structure_factory('reference.cif')
@@ -151,6 +159,7 @@ def test_template_entity_must_exist(structure_factory):
 
 
 def test_missing_template_release_date_is_reported_before_inference(structure_factory, tmp_path):
+    pytest.importorskip('alphafold3')
     import gemmi
 
     path = structure_factory('reference.cif')
@@ -160,8 +169,29 @@ def test_missing_template_release_date_is_reported_before_inference(structure_fa
     search = PdbTemplateSearch(tmp_path / 'cache', {'8ABC'}, maximum=1)
     shutil.copy2(path, search.cache / '9XYZ.cif')
     search._search = lambda _: [{'identifier': '9XYZ_1'}]
-    with pytest.raises(ValueError, match='revision-date metadata'):
+    with pytest.raises(ValueError, match='release-date metadata'):
         search.find(reference.proteins['A'])
+
+
+def test_receptor_exclusion_blocks_entire_complex_for_other_chain_queries(structure_factory, tmp_path):
+    class Session:
+        def post(self, url, *, json, timeout):
+            assert json['return_type'] == 'entry'
+            assert json['request_options']['return_all_hits'] is True
+            assert json['query']['nodes'][1]['parameters']['value'] == ['Q9NQS5']
+            return type('Response', (), {
+                'status_code': 200,
+                'raise_for_status': lambda self: None,
+                'json': lambda self: {'result_set': [{'identifier': '8J18'}, {'identifier': '8J19'}]},
+            })()
+
+    search = PdbTemplateSearch(tmp_path / 'cache', {'8J19'}, session=Session())
+    assert search.exclude_receptor_entries({'Q9NQS5'}) == {'8J18', '8J19'}
+    search._search = lambda _: [{'identifier': '8J18_2'}, {'identifier': '8J19_2'}]
+    # Query another protein: the entire GPR84 complex must still be excluded.
+    query = load_structure(structure_factory('reference.cif')).proteins['B']
+    with pytest.raises(ValueError, match='No usable templates'):
+        search.find(query)
 
 
 def test_overlapping_roles_rejected(structure_factory):

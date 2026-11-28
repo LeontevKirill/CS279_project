@@ -3,7 +3,7 @@ import pytest
 
 from gpcr_pipeline.metrics import measure, rigid_fit
 from gpcr_pipeline.models import CaseSpec, PreparedCase
-from gpcr_pipeline.structures import load_structure, single_chain_cif
+from gpcr_pipeline.structures import load_structure
 
 
 def make_case(path):
@@ -47,9 +47,11 @@ def test_missing_predicted_atom_is_an_error(structure_factory):
 
 
 def test_template_roundtrip_retains_unresolved_sequence_positions(structure_factory, tmp_path):
-    reference = load_structure(structure_factory('reference.cif'))
+    pytest.importorskip('alphafold3')
+    from gpcr_pipeline.af3_templates import Af3TemplateReader
+    reference = Af3TemplateReader().read(structure_factory('reference.cif'), '1')
     path = tmp_path / 'template.cif'
-    path.write_text(single_chain_cif(reference.proteins['A'], '9ABC'))
+    path.write_text(reference.structure.to_mmcif())
     template = load_structure(path).proteins['A']
     assert template.sequence == 'ASGK'
     assert set(template.residues) == {1, 3, 4}

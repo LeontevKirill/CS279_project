@@ -88,6 +88,23 @@ def run_pipeline(cases, predictor, settings: PipelineSettings, affinity=None, te
             raise ValueError(f'{data.path}: a deposited PDB entry ID is required to exclude this reference from templates.')
     search = template_search or PdbTemplateSearch(settings.cache_dir / 'templates', excluded,
                                                  settings.max_templates, settings.max_template_date)
+    receptor_accessions = set()
+    for spec, data in zip(cases, references, strict=True):
+        accessions = spec.receptor_accessions or data.proteins[spec.receptor_chain].accessions
+        if not accessions:
+            raise ValueError(f'{spec.structure}: set receptor_accessions to the receptor UniProt ID.')
+        if not spec.receptor_accessions and len(accessions) > 1:
+            raise ValueError(f'{spec.structure}: multiple UniProt IDs in the receptor construct; '
+                             'set receptor_accessions to identify the receptor itself.')
+        receptor_accessions.update(accessions)
+    receptor_entries = search.exclude_receptor_entries(receptor_accessions)
+    missing_reference_ids = {data.entry_id for data in references} - receptor_entries
+    if missing_reference_ids:
+        raise ValueError('The receptor UniProt lookup did not include these experimental entries: '
+                         f'{sorted(missing_reference_ids)}. Check receptor_accessions before prediction.')
+    excluded.update(receptor_entries)
+    print(f'Excluded {len(receptor_entries)} PDB entries containing receptor(s) '
+          f'{", ".join(sorted(receptor_accessions))}.', flush=True)
     affinity = affinity or ProdigyAffinity(settings.temperature_c)
     versions = {}
     for package in ('gemmi', 'biopython', 'numpy', 'prodigy-prot', 'alphafold3-open'):
@@ -99,6 +116,7 @@ def run_pipeline(cases, predictor, settings: PipelineSettings, affinity=None, te
     manifest = {'settings': asdict(settings), 'predictor': predictor.name,
                 'repository_commit': revision.stdout.strip() if revision.returncode == 0 else None,
                 'package_versions': versions, 'excluded_template_ids': sorted(excluded),
+                'excluded_receptor_accessions': sorted(receptor_accessions),
                 'cases': [asdict(case) for case in cases],
                 'units': {'rmsd': 'angstrom', 'binding_energy': 'kcal/mol'},
                 'definitions': {
