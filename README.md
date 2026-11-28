@@ -29,14 +29,28 @@ already running Colab session, restart the session before importing changed modu
 
 ## GPU memory
 
-`pair_transition_shard_size=512` splits AF3 pair transitions into blocks of up to
-512 rows. For a 1,536-token input, this splits the operation that requested a
-9 GiB temporary array into three blocks, each with an approximately 3 GiB array.
-These sizes refer to that array, not total GPU memory. This setting uses AF3's
-native sharding and trades some speed for lower peak memory use. Full inference
-on a T4 still needs to be tested; neither runtime nor total memory is guaranteed.
-MSAs, templates, molecules, recycles, and diffusion samples are unchanged.
-The setting is saved in `run_manifest.json` and printed in `inference.log`.
+Three settings bound AF3 memory use. They use AF3's native sharding, chunking,
+and allocator options; model weights, MSAs, templates, molecules, recycles, and
+diffusion samples are unchanged, and the computed values are the same.
+
+- `pair_transition_shard_size=512` splits AF3 pair transitions into blocks of up
+  to 512 rows. For a 1,536-token input, this splits the operation that requested
+  a 9 GiB temporary array into three blocks of approximately 3 GiB.
+- `pair_attention_chunk_size=64` processes triangle attention 64 rows at a time
+  for inputs up to 1,536 tokens, instead of AF3's 128. At 1,536 tokens each
+  128-row chunk needs a 4.5 GiB attention-logit array; 64 rows halve it. Larger
+  inputs keep AF3's own 32-row chunks. Each chunk still fills the GPU, so the
+  expected speed cost is small.
+- `gpu_memory_fraction=0.95` sets `XLA_CLIENT_MEM_FRACTION` for the AF3 process,
+  as in AF3's official container. JAX otherwise reserves 75% of GPU memory,
+  about 11 GiB on a 15 GiB T4. This has no speed cost.
+
+An 8J19 run (about 1,460 tokens, padded to 1,536) on a T4 previously needed
+about 15.3 GiB and failed. The first two settings target the two largest
+temporary arrays, and the third increases usable memory. Full inference on a T4
+with these settings still needs to be confirmed; neither runtime nor total
+memory is guaranteed. The settings are saved in `run_manifest.json` and printed
+in `inference.log`.
 
 ## Molecule selection
 

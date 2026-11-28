@@ -41,6 +41,10 @@ class AlphaFold3:
         self.settings = settings
         if settings.pair_transition_shard_size < 1:
             raise ValueError('Pair-transition shard size must be positive.')
+        if settings.pair_attention_chunk_size < 1:
+            raise ValueError('Pair-attention chunk size must be positive.')
+        if not 0 < settings.gpu_memory_fraction <= 1:
+            raise ValueError('GPU memory fraction must be in (0, 1].')
 
     def _environment(self):
         result = subprocess.run(['nvidia-smi', '--query-gpu=compute_cap', '--format=csv,noheader'],
@@ -51,6 +55,9 @@ class AlphaFold3:
         if capability < 8.0:
             flags.append('--xla_disable_hlo_passes=custom-kernel-fusion-rewriter')
         environment['XLA_FLAGS'] = ' '.join([environment.get('XLA_FLAGS', ''), *flags]).strip()
+        # JAX preallocates 75% of GPU memory by default; AF3's official container uses 95%.
+        environment['XLA_PYTHON_CLIENT_PREALLOCATE'] = 'true'
+        environment['XLA_CLIENT_MEM_FRACTION'] = str(self.settings.gpu_memory_fraction)
         return environment
 
     def predict(self, case, output_dir: Path) -> Prediction:
@@ -70,6 +77,7 @@ class AlphaFold3:
         command = [sys.executable, '-m', 'gpcr_pipeline.af3_runner',
                    f'--runner-path={script}',
                    f'--pair-transition-shard-size={self.settings.pair_transition_shard_size}',
+                   f'--pair-attention-chunk-size={self.settings.pair_attention_chunk_size}',
                    f'--json_path={ready_path}',
                    f'--model_dir={self.weights_dir}', '--norun_data_pipeline',
                    f'--output_dir={output_dir}',

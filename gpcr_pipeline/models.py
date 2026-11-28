@@ -72,6 +72,8 @@ class PipelineSettings:
     temperature_c: float = 25.0
     backbone_atoms: tuple[str, ...] = ("N", "CA", "C", "O")
     pair_transition_shard_size: int = 512
+    pair_attention_chunk_size: int = 64
+    gpu_memory_fraction: float = 0.95
 
 
 @dataclass

@@ -116,6 +116,8 @@ PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
             num_recycles=10,
             num_diffusion_samples=5,
             pair_transition_shard_size=512,
+            pair_attention_chunk_size=64,
+            gpu_memory_fraction=0.95,
             max_templates=4,
             max_template_date=None,
             excluded_template_ids=(),
