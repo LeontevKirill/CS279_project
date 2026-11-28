@@ -27,6 +27,17 @@ The code remains in normal Python modules under `gpcr_pipeline/`. The notebook
 provides file upload, settings, and execution. After pulling changes into an
 already running Colab session, restart the session before importing changed modules.
 
+## GPU memory
+
+`pair_transition_shard_size=512` splits AF3 pair transitions into blocks of up to
+512 rows. For a 1,536-token input, this splits the operation that requested a
+9 GiB temporary array into three blocks, each with an approximately 3 GiB array.
+These sizes refer to that array, not total GPU memory. This setting uses AF3's
+native sharding and trades some speed for lower peak memory use. Full inference
+on a T4 still needs to be tested; neither runtime nor total memory is guaranteed.
+MSAs, templates, molecules, recycles, and diffusion samples are unchanged.
+The setting is saved in `run_manifest.json` and printed in `inference.log`.
+
 ## Molecule selection
 
 The GPR84 draft includes all other proteins as auxiliary chains and all non-water

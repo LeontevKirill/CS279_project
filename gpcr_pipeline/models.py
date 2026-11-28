@@ -71,6 +71,7 @@ class PipelineSettings:
     excluded_template_ids: tuple[str, ...] = ()
     temperature_c: float = 25.0
     backbone_atoms: tuple[str, ...] = ("N", "CA", "C", "O")
+    pair_transition_shard_size: int = 512
 
 
 @dataclass

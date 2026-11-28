@@ -39,6 +39,8 @@ class AlphaFold3:
         self.runtime_dir = Path(runtime_dir).resolve()
         self.weights_dir = Path(weights_dir).resolve()
         self.settings = settings
+        if settings.pair_transition_shard_size < 1:
+            raise ValueError('Pair-transition shard size must be positive.')
 
     def _environment(self):
         result = subprocess.run(['nvidia-smi', '--query-gpu=compute_cap', '--format=csv,noheader'],
@@ -65,7 +67,10 @@ class AlphaFold3:
         ready_path = output_dir / 'input_with_msas.json'
         self._run([sys.executable, '-m', 'gpcr_pipeline.af3_data', str(input_path), str(ready_path)],
                   output_dir / 'msa.log')
-        command = [sys.executable, str(script), f'--json_path={ready_path}',
+        command = [sys.executable, '-m', 'gpcr_pipeline.af3_runner',
+                   f'--runner-path={script}',
+                   f'--pair-transition-shard-size={self.settings.pair_transition_shard_size}',
+                   f'--json_path={ready_path}',
                    f'--model_dir={self.weights_dir}', '--norun_data_pipeline',
                    f'--output_dir={output_dir}',
                    f'--cache_dir={self.settings.cache_dir.resolve() / "af3"}',
