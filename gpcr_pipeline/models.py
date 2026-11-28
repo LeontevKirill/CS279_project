@@ -78,6 +78,7 @@ class PipelineSettings:
     pair_transition_shard_size: int = 512
     pair_attention_chunk_size: int = 64
     gpu_memory_fraction: float = 0.95
+    boltz_msa_rows: int = 1024  # MSA rows per Boltz trunk pass; AF3 uses 1024 (num_msa).
 
 
 @dataclass

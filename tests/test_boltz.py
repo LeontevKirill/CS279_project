@@ -71,6 +71,20 @@ def test_boltz_selection_uses_confidence_and_deterministic_ties(tmp_path):
     assert (result.seed, result.sample, result.ranking_score) == (1, 1, 0.9)
 
 
+def test_boltz_options_match_af3_sampling_and_msa_depth(tmp_path):
+    from gpcr_pipeline.boltz import Boltz2
+    from gpcr_pipeline.models import PipelineSettings
+
+    settings = PipelineSettings(cache_dir=tmp_path, num_recycles=10, num_diffusion_samples=2)
+    options = Boltz2(tmp_path, settings).options(8.9)
+    pairs = dict(zip(options, options[1:]))
+    assert pairs['--recycling_steps'] == '10' and pairs['--diffusion_samples'] == '2'
+    assert pairs['--sampling_steps'] == '200'
+    assert '--subsample_msa' in options and pairs['--num_subsampled_msa'] == '1024'
+    assert '--no_kernels' not in options
+    assert '--no_kernels' in Boltz2(tmp_path, settings).options(7.5)
+
+
 def test_boltz_selection_without_outputs_is_an_error(tmp_path):
     with pytest.raises(ValueError, match='no ranked predictions'):
         select_boltz_prediction({1: tmp_path}, 'job')

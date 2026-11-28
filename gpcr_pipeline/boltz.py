@@ -106,6 +106,21 @@ class Boltz2:
                                 check=True, capture_output=True, text=True)
         return min(float(line) for line in result.stdout.splitlines() if line.strip())
 
+    def options(self, compute_capability: float) -> list[str]:
+        settings = self.settings
+        if settings.boltz_msa_rows < 1:
+            raise ValueError('boltz_msa_rows must be positive.')
+        options = ['--model', 'boltz2', '--cache', str(settings.cache_dir.resolve() / 'boltz'),
+                   '--recycling_steps', str(settings.num_recycles),
+                   '--sampling_steps', str(SAMPLING_STEPS),
+                   '--diffusion_samples', str(settings.num_diffusion_samples),
+                   # Like AF3 (num_msa=1024): a new random subset of MSA rows on every trunk pass.
+                   '--subsample_msa', '--num_subsampled_msa', str(settings.boltz_msa_rows),
+                   '--output_format', 'mmcif']
+        if compute_capability < 8.0:
+            options.append('--no_kernels')  # cuEquivariance kernels need an Ampere or newer GPU.
+        return options
+
     def predict(self, case, output_dir: Path) -> Prediction:
         if not self.executable.exists():
             raise FileNotFoundError('Run the Boltz-2 installation cell first.')
@@ -113,13 +128,7 @@ class Boltz2:
         if output_dir.exists() and any(output_dir.iterdir()):
             raise FileExistsError(f'{output_dir} exists. Select a new results folder for another run.')
         output_dir.mkdir(parents=True, exist_ok=True)
-        options = ['--model', 'boltz2', '--cache', str(self.settings.cache_dir.resolve() / 'boltz'),
-                   '--recycling_steps', str(self.settings.num_recycles),
-                   '--sampling_steps', str(SAMPLING_STEPS),
-                   '--diffusion_samples', str(self.settings.num_diffusion_samples),
-                   '--output_format', 'mmcif']
-        if self._compute_capability() < 8.0:
-            options.append('--no_kernels')  # cuEquivariance kernels need an Ampere or newer GPU.
+        options = self.options(self._compute_capability())
         seed_dirs, msa_paths = {}, None
         for seed in self.settings.seeds:
             seed_dir = output_dir / f'seed-{seed}'

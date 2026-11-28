@@ -157,6 +157,13 @@ sequences, modified residues, ligand CCD codes, and templates.
 - **MSAs:** Boltz queries the ColabFold server itself (`--use_msa_server`, greedy
   pairing). Its alignments can therefore differ from AF3's. With several seeds,
   later seeds reuse the MSA files from the first seed's run.
+- **MSA depth:** AF3 keeps up to 16,384 MSA rows and, on every trunk pass,
+  randomly samples 1,024 of them for its MSA module (`num_msa`). Boltz-2 by
+  default uses all loaded rows (up to 8,192) on every pass, which ran out of GPU
+  memory for 8J19 on a 24 GB L4. The pipeline therefore passes
+  `--subsample_msa --num_subsampled_msa 1024` (`boltz_msa_rows=1024`): Boltz
+  samples a new random 1,024 rows on every recycle, as AF3 does. This departs
+  from Boltz's default and is recorded in `run_manifest.json`.
 - **Sampling:** both predictors use the same seeds, `num_recycles` (Boltz
   `--recycling_steps`), `num_diffusion_samples`, and 200 diffusion steps. Boltz
   uses its default step scale for Boltz-2 (1.5) and no steering potentials.
