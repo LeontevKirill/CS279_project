@@ -65,7 +65,7 @@ class PipelineSettings:
     cache_dir: Path = Path(".cache")
     seeds: tuple[int, ...] = (1,)
     num_recycles: int = 10
-    num_diffusion_samples: int = 5
+    num_diffusion_samples: int = 2
     max_templates: int = 4
     max_template_date: str | None = None
     excluded_template_ids: tuple[str, ...] = ()

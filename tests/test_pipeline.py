@@ -82,6 +82,37 @@ def test_four_compositions_and_dataset_nulls(structure_factory, tmp_path, partne
     assert manifest['excluded_receptor_accessions'] == ['P12345']
 
 
+class SecondFixturePredictor(FixturePredictor):
+    name = 'Boltz-2'
+
+
+def test_each_predictor_gets_a_row_and_experiment_is_scored_once(structure_factory, tmp_path):
+    path = structure_factory('reference.cif', partner=True, ligand=True)
+    data = load_structure(path)
+    case = CaseSpec(path, 'A', tuple(data.ligands), ('B',),
+                    receptor_name='Test receptor', receptor_accessions=('P12345',))
+    affinity = FixtureAffinity()
+    rows = run_pipeline([case], [FixturePredictor(), SecondFixturePredictor()],
+                        PipelineSettings(output_dir=tmp_path / 'results'),
+                        affinity=affinity, template_search=FixtureTemplates())
+    assert [row['predictor'] for row in rows] == ['Experiment', 'AF3', 'Boltz-2']
+    assert all(row['binding_energy_experimental'] == -10 for row in rows)
+    assert [Path(call[0]).stem for call in affinity.calls] == ['experimental', 'predicted', 'predicted']
+    case_dir = next((tmp_path / 'results').glob('*/AF3')).parent
+    for name in ('AF3', 'Boltz-2'):
+        assert (case_dir / name / 'rmsd_audit.json').exists()
+        assert (case_dir / name / 'prodigy' / 'scores.json').exists()
+    manifest = json.loads((tmp_path / 'results/run_manifest.json').read_text())
+    assert manifest['predictors'] == ['AF3', 'Boltz-2']
+
+
+def test_duplicate_predictor_names_rejected(structure_factory, tmp_path):
+    path = structure_factory('reference.cif')
+    with pytest.raises(ValueError, match='distinct names'):
+        run_pipeline([CaseSpec(path, 'A')], [FixturePredictor(), FixturePredictor()],
+                     PipelineSettings(output_dir=tmp_path / 'results'), template_search=FixtureTemplates())
+
+
 def test_ranking_selection_uses_model_score_and_deterministic_ties(tmp_path):
     (tmp_path / 'job_ranking_scores.csv').write_text('seed,sample,ranking_score\n2,0,0.9\n1,1,0.9\n1,0,0.1\n')
     selected = tmp_path / 'seed-1_sample-1'

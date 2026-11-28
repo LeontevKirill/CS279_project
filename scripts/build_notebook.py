@@ -25,10 +25,11 @@ def build():
         cells.append(cell('code', identifier, source))
 
     cells.append(cell('markdown', 'pipeline-description', '''
-        Select experimental structures from your PC. Each case produces an Experiment row and an AF3 row.
-        AF3 uses MSA and PDB templates. Every PDB entry containing the same receptor is excluded from template search,
-        including templates for G-protein and antibody chains. Receptor identity uses its UniProt accession.
-        The highest AF3 ranking score selects the prediction.
+        Select experimental structures from your PC. Each case produces an Experiment row, an AF3 row, and a Boltz-2 row.
+        Both predictors use MSAs and the same PDB templates. Every PDB entry containing the same receptor is excluded
+        from template search, including templates for G-protein and antibody chains. Receptor identity uses its
+        UniProt accession. Each predictor's own confidence score selects its prediction: AF3 `ranking_score`
+        and Boltz-2 `confidence_score`.
 
         Protein RMSDs use backbone atoms (N, CA, C, O). Ligand RMSDs use observed heavy atoms matched by CCD atom name.
         G-protein and ligand placement use the receptor alignment without a second fit.
@@ -59,6 +60,13 @@ def build():
         WEIGHTS_DIR = PROJECT_DIR / "af3_native_weights"
         install(RUNTIME_DIR, WEIGHTS_DIR)
     ''')
+    section('install-boltz', 'Install Boltz-2', '''
+        from gpcr_pipeline import setup_boltz
+
+        BOLTZ_ENV = PROJECT_DIR / "boltz_env"
+        setup_boltz.install(BOLTZ_ENV)
+    ''', '''Boltz 2.2.1 requires Python 3.12 or older, so it is installed in a separate Python 3.12 environment.
+The pipeline runs it as a separate program. Model weights download on the first prediction.''')
     section('choose-files', 'Choose experimental structure files from your PC', '''
         from google.colab import files
         from gpcr_pipeline import inspect_files
@@ -114,7 +122,7 @@ PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
             cache_dir=PROJECT_DIR / ".cache",
             seeds=(1,),
             num_recycles=10,
-            num_diffusion_samples=5,
+            num_diffusion_samples=2,
             pair_transition_shard_size=512,
             pair_attention_chunk_size=64,
             gpu_memory_fraction=0.95,
@@ -128,12 +136,14 @@ PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
         # Add other benchmark PDB IDs to excluded_template_ids if needed.
         # Set max_template_date="YYYY-MM-DD" to add a template release cutoff.
     ''')
-    section('run', 'Run AlphaFold 3 and compute RMSD and PRODIGY scores', '''
+    section('run', 'Run AlphaFold 3 and Boltz-2 and compute RMSD and PRODIGY scores', '''
         from gpcr_pipeline.af3 import AlphaFold3
+        from gpcr_pipeline.boltz import Boltz2
         from gpcr_pipeline.pipeline import run_pipeline
 
-        predictor = AlphaFold3(RUNTIME_DIR, WEIGHTS_DIR, settings)
-        rows = run_pipeline(cases, predictor, settings)
+        predictors = [AlphaFold3(RUNTIME_DIR, WEIGHTS_DIR, settings), Boltz2(BOLTZ_ENV, settings)]
+        # Remove a predictor from the list to run only the other one.
+        rows = run_pipeline(cases, predictors, settings)
         print("Saved results:", settings.output_dir)
     ''')
     section('dataset', 'Dataset', '''

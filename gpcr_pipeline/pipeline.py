@@ -54,7 +54,8 @@ def other_component_names(case):
     return list(dict.fromkeys(names))
 
 
-def result_rows(case, predictor_name, metrics, experimental_energy, predicted_energy):
+def result_rows(case, predictions, experimental_energy):
+    """One Experiment row, then one row per predictor: (name, metrics, predicted_energy)."""
     common = {
         'structure_id': case.job_name,
         'receptor': case.spec.receptor_name or case.reference.proteins[case.spec.receptor_chain].description,
@@ -66,15 +67,23 @@ def result_rows(case, predictor_name, metrics, experimental_energy, predicted_en
     }
     experimental = dict(common, predictor='Experiment', binding_energy_predicted=None,
                         **{column: 0.0 for column in RMSD_COLUMNS})
-    predicted = dict(common, predictor=predictor_name, binding_energy_predicted=predicted_energy, **metrics)
-    return [experimental, predicted]
+    predicted = [dict(common, predictor=name, binding_energy_predicted=energy, **metrics)
+                 for name, metrics, energy in predictions]
+    return [experimental, *predicted]
 
 
-def run_pipeline(cases, predictor, settings: PipelineSettings, affinity=None, template_search=None):
-    """Stop on errors and preserve completed cases. No fabricated scores or substitute models."""
+def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, template_search=None):
+    """Stop on errors and preserve completed cases. No fabricated scores or substitute models.
+
+    `predictors` is one predictor or a sequence of predictors; each case runs all of them.
+    """
     cases = list(cases)
     if not cases:
         raise ValueError('Choose at least one experimental structure.')
+    predictors = list(predictors) if isinstance(predictors, (list, tuple)) else [predictors]
+    names = [predictor.name for predictor in predictors]
+    if not predictors or len(set(names)) != len(names):
+        raise ValueError('Provide one or more predictors with distinct names.')
     if settings.num_recycles < 1 or settings.num_diffusion_samples < 1:
         raise ValueError('Recycles and diffusion samples must be positive.')
     output = Path(settings.output_dir)
@@ -113,7 +122,7 @@ def run_pipeline(cases, predictor, settings: PipelineSettings, affinity=None, te
         except importlib.metadata.PackageNotFoundError:
             versions[package] = None
     revision = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True)
-    manifest = {'settings': asdict(settings), 'predictor': predictor.name,
+    manifest = {'settings': asdict(settings), 'predictors': names,
                 'repository_commit': revision.stdout.strip() if revision.returncode == 0 else None,
                 'package_versions': versions, 'excluded_template_ids': sorted(excluded),
                 'excluded_receptor_accessions': sorted(receptor_accessions),
@@ -148,21 +157,30 @@ def run_pipeline(cases, predictor, settings: PipelineSettings, affinity=None, te
                 'excluded_protein_chains': sorted(set(case.reference.proteins) - set(case.protein_map)),
                 'excluded_molecules': sorted(set(case.reference.ligands) - set(case.ligand_map)),
             })
-            prediction = predictor.predict(case, case_dir / predictor.name)
-            predicted = load_structure(prediction.structure)
-            metrics, metric_audit = measure(case, predicted, settings.backbone_atoms)
-            write_json(case_dir / 'rmsd_audit.json', metric_audit)
-            experimental_energy = predicted_energy = None
-            if spec.gprotein_chains:
-                ref_path, pred_path, receptor, partners, count = write_affinity_pair(case, predicted, case_dir / 'prodigy')
-                reference_affinity = affinity.estimate(ref_path, receptor, partners)
-                predicted_affinity = affinity.estimate(pred_path, receptor, partners)
-                experimental_energy, predicted_energy = reference_affinity['ba_val'], predicted_affinity['ba_val']
-                write_json(case_dir / 'prodigy' / 'scores.json', {
-                    'experimental': reference_affinity, 'predicted': predicted_affinity,
-                    'matched_heavy_atoms': count,
-                })
-            case_rows = result_rows(case, predictor.name, metrics, experimental_energy, predicted_energy)
+            predictions, experimental_energy, reference_affinity = [], None, None
+            for predictor in predictors:
+                predictor_dir = case_dir / predictor.name
+                prediction = predictor.predict(case, predictor_dir)
+                predicted = load_structure(prediction.structure)
+                metrics, metric_audit = measure(case, predicted, settings.backbone_atoms)
+                write_json(predictor_dir / 'rmsd_audit.json', metric_audit)
+                predicted_energy = None
+                if spec.gprotein_chains:
+                    ref_path, pred_path, receptor, partners, count = write_affinity_pair(
+                        case, predicted, predictor_dir / 'prodigy')
+                    # The experimental input holds every resolved reference atom, so it is the
+                    # same for all predictors; score it once.
+                    if reference_affinity is None:
+                        reference_affinity = affinity.estimate(ref_path, receptor, partners)
+                        experimental_energy = reference_affinity['ba_val']
+                    predicted_affinity = affinity.estimate(pred_path, receptor, partners)
+                    predicted_energy = predicted_affinity['ba_val']
+                    write_json(predictor_dir / 'prodigy' / 'scores.json', {
+                        'experimental': reference_affinity, 'predicted': predicted_affinity,
+                        'matched_heavy_atoms': count,
+                    })
+                predictions.append((predictor.name, metrics, predicted_energy))
+            case_rows = result_rows(case, predictions, experimental_energy)
             write_json(case_dir / 'datapoints.json', case_rows)
             rows.extend(case_rows)
             write_dataset(rows, output)

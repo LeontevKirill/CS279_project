@@ -1,4 +1,4 @@
-"""AF3 structure prediction and comparison with experimental GPCR complexes."""
+"""AF3 and Boltz-2 structure prediction and comparison with experimental GPCR complexes."""
 
 from .models import CaseSpec, PipelineSettings
 from .structures import inspect_files, load_structure

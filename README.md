@@ -1,7 +1,7 @@
 # CS279 Project
 
-Predict experimental GPCR complexes with AlphaFold 3 and compare their structures.
-The initial receptor is GPR84. Boltz-1 is planned; this version runs AF3 only.
+Predict experimental GPCR complexes with AlphaFold 3 and Boltz-2 and compare
+their structures. The initial receptor is GPR84.
 
 [Open the notebook in Colab](https://colab.research.google.com/github/LeontevKirill/CS279_project/blob/main/CS279_Project.ipynb)
 
@@ -12,16 +12,20 @@ The initial receptor is GPR84. Boltz-1 is planned; this version runs AF3 only.
    repository code and installs the analysis package and PRODIGY.
 3. Run **Install AlphaFold 3 dependencies and weights**. This uses the class
    notebook's `sokrypton/alphafold3` build, version 3.1.5, with official AF3 weights.
-4. Run **Choose experimental structure files from your PC** and select `.cif`,
+4. Run **Install Boltz-2**. Boltz 2.2.1 requires Python 3.12 or older, so it is
+   installed with `uv` in a separate Python 3.12 environment (`boltz_env`). Boltz
+   model weights download to the cache folder on the first prediction.
+5. Run **Choose experimental structure files from your PC** and select `.cif`,
    `.mmcif`, or `.pdb` files. PDB files must contain full SEQRES records. The
    pipeline uses the first coordinate model and the deposited coordinate assembly;
    it does not generate symmetry mates or choose a biological assembly.
-5. Run **Select the receptor, ligands, and G-protein chains**. The GPR84 helper
+6. Run **Select the receptor, ligands, and G-protein chains**. The GPR84 helper
    drafts case definitions from entity annotations. Edit these Python definitions
    as needed. Chain IDs are mmCIF **label IDs**, which can differ from author IDs.
-6. Set seeds, samples, templates, exclusions, and output directory in Python.
-7. Run **Run AlphaFold 3 and compute RMSD and PRODIGY scores**. The last cells
-   display the dataset and create a results ZIP file.
+7. Set seeds, samples, templates, exclusions, and output directory in Python.
+8. Run **Run AlphaFold 3 and Boltz-2 and compute RMSD and PRODIGY scores**. Each
+   case runs AF3, then Boltz-2. Remove a predictor from the `predictors` list to
+   run only the other. The last cells display the dataset and create a results ZIP file.
 
 The code remains in normal Python modules under `gpcr_pipeline/`. The notebook
 provides file upload, settings, and execution. After pulling changes into an
@@ -117,42 +121,63 @@ Input sequences retain the deposited construct, including tags, mutations, and
 unresolved residues. CCD codes specify small-molecule chemistry. Unavailable CCD
 components or unsupported chemistry cause an error rather than molecule removal.
 
+## Boltz-2
+
+Boltz-2 (Boltz 2.2.1, `--model boltz2`) predicts the same case as AF3. The
+pipeline translates the AF3 input into a Boltz-2 input with the same chain IDs,
+sequences, modified residues, ligand CCD codes, and templates.
+
+- **Templates:** Boltz-2 receives the same template files as AF3. Each file holds
+  one protein chain and is assigned to its query chain. Boltz realigns the
+  template to the query itself with an ungapped local alignment, so its residue
+  mapping can differ from AF3's global BLOSUM62 mapping.
+- **MSAs:** Boltz queries the ColabFold server itself (`--use_msa_server`, greedy
+  pairing). Its alignments can therefore differ from AF3's. With several seeds,
+  later seeds reuse the MSA files from the first seed's run.
+- **Sampling:** both predictors use the same seeds, `num_recycles` (Boltz
+  `--recycling_steps`), `num_diffusion_samples`, and 200 diffusion steps. Boltz
+  uses its default step scale for Boltz-2 (1.5) and no steering potentials.
+  Boltz runs one process per seed.
+- **GPU kernels:** cuEquivariance kernels are installed and used on Ampere or newer
+  GPUs; `--no_kernels` is passed on older GPUs such as the T4.
+
 ## Prediction selection
 
-AF3 generates the requested samples for each seed. The pipeline picks the sample
-with the highest AF3 `ranking_score`; ties use the lowest seed and then sample ID.
-The experimental RMSD is **not** used to choose a sample. The selected structure
-and its confidence summary are copied to `AF3/selected/`; original AF3 outputs
-are retained for audit.
+Each predictor generates the requested samples for each seed. The pipeline picks
+the sample with the highest model confidence: AF3 `ranking_score` or Boltz-2
+`confidence_score`. Ties use the lowest seed and then sample ID. The experimental
+RMSD is **not** used to choose a sample. The selected structure and its confidence
+summary are copied to `<predictor>/selected/`; original outputs are retained for audit.
 
 ## Dataset
 
-Each completed case has an **Experiment** row and an **AF3** row. `structure_id`
-links the rows to the input and result files. `dataset.json` uses JSON `null` for
-not-applicable values; `dataset.csv` uses empty fields.
+Each completed case has an **Experiment** row and one row per predictor (**AF3**,
+**Boltz-2**). `structure_id` links the rows to the input and result files.
+`dataset.json` uses JSON `null` for not-applicable values; `dataset.csv` uses
+empty fields.
 
 | Column | Meaning |
 | --- | --- |
-| `structure_id` | Unique case identifier shared by the two rows. |
+| `structure_id` | Unique case identifier shared by the case's rows. |
 | `receptor` | Receptor name or deposited entity description. |
 | `ligand` | Selected ligand CCD codes, separated by `;`, or null. |
 | `g_protein` | Selected G-protein subunit descriptions, or null. |
-| `predictor` | `Experiment` or `AF3`. The predictor interface permits a future `Boltz-1` adapter. |
+| `predictor` | `Experiment`, `AF3`, or `Boltz-2`. |
 | `other_components` | List of names of components in the experimental structure not listed as receptor, study ligand, or G protein. Includes auxiliary proteins, other small molecules, and water when present. Empty list if none. |
 | `experimental_structure_url` | RCSB PDB link to the experimental entry used as the reference. |
 | `rmsd_total` | Optimal global RMSD of receptor/G-protein backbone atoms plus selected ligand heavy atoms. |
 | `rmsd_ligands_receptor_aligned` | Ligand heavy-atom RMSD after receptor alignment, with no ligand refit. |
 | `rmsd_proteins_receptor_aligned` | G-protein backbone RMSD after receptor alignment, with no G-protein refit. |
 | `rmsd_receptor` | Optimal receptor backbone RMSD. |
-| `binding_energy_experimental` | PRODIGY estimate from the experimental receptor/G-protein complex. Repeated in both rows. |
+| `binding_energy_experimental` | PRODIGY estimate from the experimental receptor/G-protein complex. Repeated in all rows of the case. |
 | `binding_energy_predicted` | PRODIGY estimate from the predicted complex. Null in the Experiment row. |
 
 All RMSDs are in **angstroms**. All experimental-row RMSDs are set to **0**,
-including absent components, as specified for this dataset. AF3-row ligand or
-G-protein RMSDs are null when that component is absent. Both energy columns are
+including absent components, as specified for this dataset. Predictor-row ligand
+or G-protein RMSDs are null when that component is absent. Both energy columns are
 null when the case has no G protein.
 
-The two reference-description fields are the same in the Experiment and AF3 rows.
+The two reference-description fields are the same in all rows of a case.
 `other_components` describes the experimental file, including components omitted
 from prediction. Names are taken from the deposited metadata, with CCD codes used
 when a small-molecule name is unavailable. Repeated names appear once. JSON stores
@@ -177,7 +202,8 @@ atom-weighted RMSD. Atom counts and the receptor transform are saved.
 
 PRODIGY 2.5.1 computes a binding-energy **estimate**, not a measured affinity.
 Both inputs contain the same experimentally resolved receptor/G-protein heavy
-atoms. Ligands, cofactors, auxiliary proteins, and waters are omitted from this
+atoms. The experimental input is therefore the same for every predictor and is
+scored once per case. Ligands, cofactors, auxiliary proteins, and waters are omitted from this
 protein-protein estimator. A receptor/G-protein energy therefore depends on their
 structure, not directly on the presence of the ligand. PRODIGY requires standard
 amino acids and a protein interface; unsupported residues or no contacts stop
@@ -187,8 +213,9 @@ the calculation instead of producing a false zero or an invented affinity.
 
 Each run saves `dataset.csv`, `dataset.json`, and `run_manifest.json`.
 Each case saves the experimental input, chain mappings, template IDs and source
-hashes, prepared AF3 inputs with MSAs, logs, selected prediction, RMSD atom counts,
-PRODIGY input PDB files, and PRODIGY results. A failed case writes `error.json` and
+hashes. Each predictor folder (`AF3/`, `Boltz-2/`) saves its prepared inputs and
+MSAs, logs, selected prediction, RMSD atom counts (`rmsd_audit.json`), PRODIGY
+input PDB files, and PRODIGY results (`prodigy/`). A failed case writes `error.json` and
 raises the error. Completed cases remain saved. Existing runs are not overwritten;
 use a new output directory for another run.
 
@@ -210,6 +237,8 @@ inference. Full inference and real PRODIGY execution require the Colab environme
 
 - [AF3 input format and templates](https://github.com/google-deepmind/alphafold3/blob/main/docs/input.md)
 - [Class AF3 fork, pinned runner](https://github.com/sokrypton/alphafold3/blob/v3.1.5/run_alphafold.py)
+- [Boltz repository and prediction input format](https://github.com/jwohlwend/boltz/blob/main/docs/prediction.md)
+- [Boltz-2 technical report](https://doi.org/10.1101/2025.06.14.659707)
 - [RCSB sequence search](https://search.rcsb.org/)
 - [PRODIGY implementation](https://github.com/haddocking/prodigy)
 - [PRODIGY manual](https://wenmr.science.uu.nl/prodigy/manual)

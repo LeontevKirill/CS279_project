@@ -1,0 +1,147 @@
+"""Run Boltz-2 on the same prepared case as AF3 and rank its outputs."""
+
+import csv
+import json
+import math
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+from .af3 import AlphaFold3
+from .models import PipelineSettings, Prediction
+
+BOLTZ_VERSION = '2.2.1'
+SAMPLING_STEPS = 200  # Same as AF3's fixed diffusion step count.
+
+
+def boltz_input(fold_input: dict, template_dir: Path, msa_paths: dict[str, Path] | None = None) -> dict:
+    """Translate the AF3 input into the Boltz-2 schema with the same chains and templates."""
+    template_dir = Path(template_dir)
+    template_dir.mkdir(parents=True, exist_ok=True)
+    sequences, templates = [], []
+    for item in fold_input['sequences']:
+        if 'protein' in item:
+            chain = item['protein']
+            entry = {'id': chain['id'], 'sequence': chain['sequence']}
+            if msa_paths is not None:
+                entry['msa'] = str(msa_paths[chain['id']])
+            if chain.get('modifications'):
+                entry['modifications'] = [{'position': m['ptmPosition'], 'ccd': m['ptmType']}
+                                          for m in chain['modifications']]
+            sequences.append({'protein': entry})
+            for number, template in enumerate(chain.get('templates') or [], 1):
+                # Boltz uses the file stem as the template ID, so stems must be unique.
+                path = template_dir / f'{chain["id"]}_{number}.cif'
+                path.write_text(template['mmcif'], encoding='utf-8')
+                templates.append({'cif': str(path), 'chain_id': chain['id']})
+        elif 'ligand' in item:
+            ligand = item['ligand']
+            if len(ligand['ccdCodes']) != 1:
+                raise ValueError(f'Boltz-2 supports single-component CCD ligands only: {ligand["id"]}')
+            sequences.append({'ligand': {'id': ligand['id'], 'ccd': ligand['ccdCodes'][0]}})
+        else:
+            raise ValueError(f'Unsupported AF3 input entity for Boltz-2: {sorted(item)}')
+    result = {'version': 1, 'sequences': sequences}
+    if templates:
+        result['templates'] = templates
+    return result
+
+
+def _query_sequence(path: Path) -> str:
+    with path.open(newline='') as handle:
+        first = next(csv.DictReader(handle))
+    return re.sub(r'[^A-Z]', '', first['sequence'])
+
+
+def reuse_msas(first_run: Path, fold_input: dict) -> dict[str, Path]:
+    """Map each protein chain to the MSA Boltz generated in the first seed's run."""
+    files = sorted(Path(first_run).glob('boltz_results_*/msa/*.csv'))
+    by_sequence = {}
+    for path in files:
+        by_sequence.setdefault(_query_sequence(path), path)
+    result = {}
+    for item in fold_input['sequences']:
+        if 'protein' in item:
+            chain = item['protein']
+            if chain['sequence'] not in by_sequence:
+                raise FileNotFoundError(f'No Boltz MSA found for chain {chain["id"]} in {first_run}.')
+            result[chain['id']] = by_sequence[chain['sequence']]
+    return result
+
+
+def select_boltz_prediction(seed_dirs: dict[int, Path], job_name: str) -> Prediction:
+    candidates = []
+    for seed, directory in seed_dirs.items():
+        predictions = Path(directory) / f'boltz_results_{job_name}' / 'predictions' / job_name
+        for summary_path in predictions.glob(f'confidence_{job_name}_model_*.json'):
+            sample = int(summary_path.stem.rsplit('_', 1)[1])
+            summary = json.loads(summary_path.read_text())
+            score = float(summary['confidence_score'])
+            if not math.isfinite(score):
+                raise ValueError('Boltz-2 produced a non-finite confidence score.')
+            candidates.append((score, seed, sample, predictions / f'{job_name}_model_{sample}.cif', summary))
+    if not candidates:
+        raise ValueError('Boltz-2 produced no ranked predictions.')
+    # Same rule as AF3: highest model confidence, then lowest seed and sample. Reference RMSD is never used.
+    score, seed, sample, structure, summary = min(candidates, key=lambda c: (-c[0], c[1], c[2]))
+    if not structure.exists():
+        raise FileNotFoundError(f'The highest-ranked Boltz-2 prediction is missing: {structure}')
+    return Prediction(structure, score, seed, sample, summary)
+
+
+class Boltz2:
+    name = 'Boltz-2'
+
+    def __init__(self, environment_dir: Path, settings: PipelineSettings):
+        self.executable = Path(environment_dir).resolve() / 'bin' / 'boltz'
+        self.settings = settings
+
+    def _compute_capability(self) -> float:
+        result = subprocess.run(['nvidia-smi', '--query-gpu=compute_cap', '--format=csv,noheader'],
+                                check=True, capture_output=True, text=True)
+        return min(float(line) for line in result.stdout.splitlines() if line.strip())
+
+    def predict(self, case, output_dir: Path) -> Prediction:
+        if not self.executable.exists():
+            raise FileNotFoundError('Run the Boltz-2 installation cell first.')
+        output_dir = Path(output_dir).resolve()
+        if output_dir.exists() and any(output_dir.iterdir()):
+            raise FileExistsError(f'{output_dir} exists. Select a new results folder for another run.')
+        output_dir.mkdir(parents=True, exist_ok=True)
+        options = ['--model', 'boltz2', '--cache', str(self.settings.cache_dir.resolve() / 'boltz'),
+                   '--recycling_steps', str(self.settings.num_recycles),
+                   '--sampling_steps', str(SAMPLING_STEPS),
+                   '--diffusion_samples', str(self.settings.num_diffusion_samples),
+                   '--output_format', 'mmcif']
+        if self._compute_capability() < 8.0:
+            options.append('--no_kernels')  # cuEquivariance kernels need an Ampere or newer GPU.
+        seed_dirs, msa_paths = {}, None
+        for seed in self.settings.seeds:
+            seed_dir = output_dir / f'seed-{seed}'
+            input_path = seed_dir / f'{case.job_name}.yaml'
+            seed_dir.mkdir()
+            # YAML is a superset of JSON; no YAML writer is needed in the AF3 environment.
+            input_path.write_text(json.dumps(
+                boltz_input(case.fold_input, seed_dir / 'templates', msa_paths), indent=2), encoding='utf-8')
+            command = [str(self.executable), 'predict', str(input_path), '--out_dir', str(seed_dir),
+                       '--seed', str(seed), *options]
+            if msa_paths is None:
+                command.append('--use_msa_server')
+            AlphaFold3._run(command, seed_dir / 'boltz.log')
+            seed_dirs[seed] = seed_dir
+            if msa_paths is None:
+                msa_paths = reuse_msas(seed_dir, case.fold_input)
+        selected = select_boltz_prediction(seed_dirs, case.job_name)
+        selected_dir = output_dir / 'selected'
+        selected_dir.mkdir()
+        destination = selected_dir / 'model.cif'
+        shutil.copy2(selected.structure, destination)
+        (selected_dir / 'summary_confidences.json').write_text(json.dumps(selected.summary, indent=2))
+        (selected_dir / 'selection.json').write_text(json.dumps({
+            'criterion': 'maximum Boltz-2 confidence_score', 'ranking_score': selected.ranking_score,
+            'seed': selected.seed, 'sample': selected.sample, 'original_path': str(selected.structure),
+            'boltz_version': BOLTZ_VERSION, 'msa_source': 'Boltz ColabFold server query (first seed)'},
+            indent=2))
+        selected.structure = destination
+        return selected
