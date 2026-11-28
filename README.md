@@ -81,8 +81,14 @@ normally; the pipeline treats those lines as errors and shows Boltz's message.
 
 ## Molecule selection
 
-The GPR84 draft includes all other proteins as auxiliary chains and all non-water
-small molecules as ligands. The inventory lists every selected molecule. Move
+The GPR84 draft leaves other proteins (stabilizing antibodies such as scFv16,
+Fabs, separate BRIL chains) out of the prediction. They are not part of any
+reported value, and leaving them out reduces input size; 8J19 drops from about
+1,460 to about 1,190 tokens without scFv16. They can still bind and shape the
+G protein in the experimental structure, so the prediction is made without a
+molecule that was present in the reference. `draft_gpr84_cases(paths,
+include_auxiliary=True)` adds them as auxiliary chains, and `CaseSpec.auxiliary_chains`
+sets them explicitly. The draft includes all non-water small molecules as ligands. The inventory lists every selected molecule. Move
 cholesterol, salts, nucleotides, or other non-study molecules to `cofactor_ids`
 when appropriate. They will remain in the AF3 input without being counted as study
 ligands. Waters are excluded. This version supports proteins and small molecules,

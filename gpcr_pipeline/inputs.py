@@ -10,12 +10,13 @@ from .models import CaseSpec, PipelineSettings, PreparedCase
 from .structures import load_structure
 
 
-def draft_gpr84_cases(paths):
+def draft_gpr84_cases(paths, include_auxiliary=False):
     """Draft editable cases from deposited GPR84 entity annotations.
 
     All non-water small molecules are included as ligands in the draft. Move
     salts/lipids/nucleotides to cofactor_ids when they are not study ligands.
-    All other proteins are included as auxiliary chains, e.g. stabilizing scFv.
+    Other proteins (e.g. stabilizing scFv16, Fabs, separate BRIL chains) are left
+    out of the prediction; include_auxiliary=True adds them as auxiliary chains.
     """
     cases = []
     for path in paths:
@@ -27,7 +28,8 @@ def draft_gpr84_cases(paths):
         partners = tuple(p.chain_id for p in data.proteins.values()
                          if p.chain_id != receptors[0]
                          and 'guanine nucleotide-binding protein' in p.description.lower())
-        auxiliaries = tuple(c for c in data.proteins if c not in (receptors[0], *partners))
+        auxiliaries = (tuple(c for c in data.proteins if c not in (receptors[0], *partners))
+                       if include_auxiliary else ())
         cases.append(CaseSpec(Path(path), receptors[0], tuple(data.ligands), partners, auxiliaries,
                               receptor_name='GPR84', receptor_accessions=('Q9NQS5',)))
     return cases

@@ -105,7 +105,8 @@ The pipeline runs it as a separate program. Model weights download on the first 
         # Use dataclasses.replace(cases[index], ...) to change one drafted case.
         # Empty ligand_ids or gprotein_chains produces null for that absent molecule.
     ''', '''The case draft identifies the GPR84 receptor and G-protein subunits from deposited entity annotations.
-All other proteins remain as auxiliary chains, including stabilizing antibodies.
+Other proteins, such as stabilizing antibodies, are left out of the prediction;
+use `draft_gpr84_cases(selected_files, include_auxiliary=True)` to include them.
 Review or edit these Python case definitions before running the prediction cell.
 
 The draft includes every non-water small molecule as a ligand. Move cholesterol, ions, and other cofactors
