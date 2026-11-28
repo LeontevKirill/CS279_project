@@ -149,7 +149,7 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
         print(f'Excluded {len(receptor_entries)} PDB entries containing receptor(s) '
               f'{", ".join(sorted(receptor_accessions))}.', flush=True)
     else:
-        print('Templates disabled (max_templates=0): no template search; AF3 and Boltz-2 get no templates.',
+        print('Templates disabled (max_templates=0): no template search; AF3 and Boltz get no templates.',
               flush=True)
     affinity = affinity or ProdigyAffinity(settings.temperature_c)
     versions = {}

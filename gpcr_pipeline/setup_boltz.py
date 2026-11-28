@@ -1,4 +1,4 @@
-"""Install Boltz-2 in its own Python 3.12 environment; Boltz does not support Python 3.13."""
+"""Install Boltz (Boltz-1 and Boltz-2 models) in its own Python 3.12 environment; Boltz does not support Python 3.13."""
 
 import json
 from pathlib import Path
@@ -11,11 +11,11 @@ from .boltz import BOLTZ_VERSION
 
 def install(environment_dir=Path('boltz_env')):
     if platform.system() != 'Linux':
-        raise RuntimeError('Boltz-2 setup targets the Linux Colab runtime.')
+        raise RuntimeError('Boltz setup targets the Linux Colab runtime.')
     environment_dir = Path(environment_dir).resolve()
     marker = environment_dir / 'setup_complete.json'
     if marker.exists():
-        print('Boltz-2 setup complete:', json.loads(marker.read_text()))
+        print('Boltz setup complete:', json.loads(marker.read_text()))
         return
     subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'uv'], check=True)
     uv = [sys.executable, '-m', 'uv']
@@ -28,4 +28,4 @@ def install(environment_dir=Path('boltz_env')):
     if version != BOLTZ_VERSION:
         raise RuntimeError(f'Expected Boltz {BOLTZ_VERSION}, found {version}.')
     marker.write_text(json.dumps({'boltz_version': version, 'python': '3.12'}, indent=2))
-    print(f'Boltz-2 setup complete: Boltz {version}. Model weights download on the first prediction.')
+    print(f'Boltz setup complete: Boltz {version}. Model weights download on the first prediction.')

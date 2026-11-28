@@ -1,6 +1,6 @@
 # CS279 Project
 
-Predict experimental GPCR complexes with AlphaFold 3 and Boltz-2 and compare
+Predict experimental GPCR complexes with AlphaFold 3 and Boltz (Boltz-1 by default) and compare
 their structures. The initial receptor is GPR84.
 
 [Open the notebook in Colab](https://colab.research.google.com/github/LeontevKirill/CS279_project/blob/main/CS279_Project.ipynb)
@@ -12,7 +12,7 @@ their structures. The initial receptor is GPR84.
    repository code and installs the analysis package and PRODIGY.
 3. Run **Install AlphaFold 3 dependencies and weights**. This uses the class
    notebook's `sokrypton/alphafold3` build, version 3.1.5, with official AF3 weights.
-4. Run **Install Boltz-2**. Boltz 2.2.1 requires Python 3.12 or older, so it is
+4. Run **Install Boltz**. Boltz 2.2.1 requires Python 3.12 or older, so it is
    installed with `uv` in a separate Python 3.12 environment (`boltz_env`). Boltz
    model weights download to the cache folder on the first prediction.
 5. Run **Choose experimental structure files from your PC** and select `.cif`,
@@ -23,8 +23,8 @@ their structures. The initial receptor is GPR84.
    drafts case definitions from entity annotations. Edit these Python definitions
    as needed. Chain IDs are mmCIF **label IDs**, which can differ from author IDs.
 7. Set seeds, samples, templates, exclusions, and output directory in Python.
-8. Run **Run AlphaFold 3 and Boltz-2 and compute RMSD and PRODIGY scores**. Each
-   case runs AF3, then Boltz-2. Remove a predictor from the `predictors` list to
+8. Run **Run AlphaFold 3 and Boltz and compute RMSD and PRODIGY scores**. Each
+   case runs AF3, then Boltz. Remove a predictor from the `predictors` list to
    run only the other. The last cells display the dataset and create a results ZIP file.
 
 The code remains in normal Python modules under `gpcr_pipeline/`. The notebook
@@ -113,7 +113,7 @@ when a case has no G protein.
 
 ## MSA and templates
 
-**Templates are off by default** (`max_templates=0`). Neither AF3 nor Boltz-2
+**Templates are off by default** (`max_templates=0`). Neither AF3 nor Boltz
 receives structural templates, so predictions rely on sequence, MSAs, and the
 learned model only, approximating prediction without known related structures.
 No template search or receptor exclusion lookup runs, AF3 receives an explicit
@@ -122,7 +122,7 @@ empty template list for every protein chain, and `run_manifest.json` records
 number enables the template search described below.
 
 This is not a fully de novo setting: both models were trained on PDB structures
-(AF3 up to 2021-09-30, Boltz-2 up to 2023-06-01) and can still recognize related
+(AF3 up to 2021-09-30, Boltz-2 up to 2023-06-01; Boltz-1's cutoff was not verified here) and can still recognize related
 receptors and G proteins through the MSA and their learned weights. All GPR84
 entries used during development were released later (from 2023-06-21 on), so
 none of them was in either training set.
@@ -158,10 +158,16 @@ Input sequences retain the deposited construct, including tags, mutations, and
 unresolved residues. CCD codes specify small-molecule chemistry. Unavailable CCD
 components or unsupported chemistry cause an error rather than molecule removal.
 
-## Boltz-2
+## Boltz
 
-Boltz-2 (Boltz 2.2.1, `--model boltz2`) predicts the same case as AF3. The
-pipeline translates the AF3 input into a Boltz-2 input with the same chain IDs,
+Boltz (package 2.2.1) predicts the same case as AF3. `boltz_model` selects the
+model: `"boltz1"` (default, `--model boltz1`) or `"boltz2"` (`--model boltz2`).
+The predictor and its dataset rows and folders are named `Boltz-1` or `Boltz-2`.
+Boltz-1 was chosen after Boltz-2 ran out of GPU memory on 8J19 on a 24 GB L4.
+Boltz-1 runs in full precision (fp32) in this package and does not accept
+templates; with templates enabled it stops with Boltz's error.
+
+The pipeline translates the AF3 input into a Boltz input with the same chain IDs,
 sequences, modified residues, ligand CCD codes, and templates.
 
 - **Templates:** none by default, as for AF3. With templates enabled, Boltz-2 receives only the highest-ranked template of each chain
@@ -202,7 +208,7 @@ sequences, modified residues, ligand CCD codes, and templates.
 ## Prediction selection
 
 Each predictor generates the requested samples for each seed. The pipeline picks
-the sample with the highest model confidence: AF3 `ranking_score` or Boltz-2
+the sample with the highest model confidence: AF3 `ranking_score` or Boltz
 `confidence_score`. Ties use the lowest seed and then sample ID. The experimental
 RMSD is **not** used to choose a sample. The selected structure and its confidence
 summary are copied to `<predictor>/selected/`; original outputs are retained for audit.
@@ -210,7 +216,7 @@ summary are copied to `<predictor>/selected/`; original outputs are retained for
 ## Dataset
 
 Each completed case has an **Experiment** row and one row per predictor (**AF3**,
-**Boltz-2**). `structure_id` links the rows to the input and result files.
+**Boltz-1** or **Boltz-2**). `structure_id` links the rows to the input and result files.
 `dataset.json` uses JSON `null` for not-applicable values; `dataset.csv` uses
 empty fields.
 
@@ -220,7 +226,7 @@ empty fields.
 | `receptor` | Receptor name or deposited entity description. |
 | `ligand` | Selected ligand CCD codes, separated by `;`, or null. |
 | `g_protein` | Selected G-protein subunit descriptions, or null. |
-| `predictor` | `Experiment`, `AF3`, or `Boltz-2`. |
+| `predictor` | `Experiment`, `AF3`, `Boltz-1`, or `Boltz-2`. |
 | `other_components` | List of names of components in the experimental structure not listed as receptor, study ligand, or G protein. Includes auxiliary proteins, other small molecules, and water when present. Empty list if none. |
 | `experimental_structure_url` | RCSB PDB link to the experimental entry used as the reference. |
 | `rmsd_total` | Optimal global RMSD of receptor/G-protein backbone atoms plus selected ligand heavy atoms. |
@@ -331,7 +337,7 @@ the calculation instead of producing a false zero or an invented affinity.
 
 Each run saves `dataset.csv`, `dataset.json`, and `run_manifest.json`.
 Each case saves the experimental input, chain mappings, template IDs and source
-hashes. Each predictor folder (`AF3/`, `Boltz-2/`) saves its prepared inputs and
+hashes. Each predictor folder (`AF3/`, `Boltz-1/` or `Boltz-2/`) saves its prepared inputs and
 MSAs, logs, selected prediction, RMSD atom counts (`rmsd_audit.json`), PRODIGY
 input PDB files, and PRODIGY results (`prodigy/`). A failed case writes `error.json` and
 raises the error. Completed cases remain saved. Existing runs are not overwritten;
@@ -356,6 +362,7 @@ inference. Full inference and real PRODIGY execution require the Colab environme
 - [AF3 input format and templates](https://github.com/google-deepmind/alphafold3/blob/main/docs/input.md)
 - [Class AF3 fork, pinned runner](https://github.com/sokrypton/alphafold3/blob/v3.1.5/run_alphafold.py)
 - [Boltz repository and prediction input format](https://github.com/jwohlwend/boltz/blob/main/docs/prediction.md)
+- [Boltz-1 technical report](https://doi.org/10.1101/2024.11.19.624167)
 - [Boltz-2 technical report](https://doi.org/10.1101/2025.06.14.659707)
 - [RCSB sequence search](https://search.rcsb.org/)
 - [PRODIGY implementation](https://github.com/haddocking/prodigy)

@@ -25,11 +25,11 @@ def build():
         cells.append(cell('code', identifier, source))
 
     cells.append(cell('markdown', 'pipeline-description', '''
-        Select experimental structures from your PC. Each case produces an Experiment row, an AF3 row, and a Boltz-2 row.
+        Select experimental structures from your PC. Each case produces an Experiment row, an AF3 row, and a Boltz row (Boltz-1 by default).
         Both predictors use MSAs and, by default, no structural templates (`max_templates=0`), to approximate prediction
         without known related structures. With templates enabled, every PDB entry containing the same receptor is
         excluded from template search. Each predictor's own confidence score selects its prediction: AF3
-        `ranking_score` and Boltz-2 `confidence_score`.
+        `ranking_score` and Boltz `confidence_score`.
 
         Protein RMSDs use backbone atoms (N, CA, C, O). Ligand RMSDs use observed heavy atoms matched by CCD atom name.
         G-protein and ligand placement use the receptor alignment without a second fit.
@@ -61,7 +61,7 @@ def build():
         WEIGHTS_DIR = PROJECT_DIR / "af3_native_weights"
         install(RUNTIME_DIR, WEIGHTS_DIR)
     ''')
-    section('install-boltz', 'Install Boltz-2', '''
+    section('install-boltz', 'Install Boltz', '''
         from gpcr_pipeline import setup_boltz
 
         BOLTZ_ENV = PROJECT_DIR / "boltz_env"
@@ -127,6 +127,7 @@ PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
             pair_transition_shard_size=512,
             pair_attention_chunk_size=64,
             gpu_memory_fraction=0.95,
+            boltz_model="boltz1",  # or "boltz2"
             boltz_msa_rows=1024,
             boltz_templates_per_chain=1,
             max_templates=0,  # 0 = no templates; set e.g. 4 to enable PDB template search.
@@ -143,12 +144,12 @@ PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
         # Add other benchmark PDB IDs to excluded_template_ids if needed.
         # Set max_template_date="YYYY-MM-DD" to add a template release cutoff.
     ''')
-    section('run', 'Run AlphaFold 3 and Boltz-2 and compute RMSD and PRODIGY scores', '''
+    section('run', 'Run AlphaFold 3 and Boltz and compute RMSD and PRODIGY scores', '''
         from gpcr_pipeline.af3 import AlphaFold3
-        from gpcr_pipeline.boltz import Boltz2
+        from gpcr_pipeline.boltz import Boltz
         from gpcr_pipeline.pipeline import run_pipeline
 
-        predictors = [AlphaFold3(RUNTIME_DIR, WEIGHTS_DIR, settings), Boltz2(BOLTZ_ENV, settings)]
+        predictors = [AlphaFold3(RUNTIME_DIR, WEIGHTS_DIR, settings), Boltz(BOLTZ_ENV, settings)]
         # Remove a predictor from the list to run only the other one.
         rows = run_pipeline(cases, predictors, settings)
         print("Saved results:", settings.output_dir)

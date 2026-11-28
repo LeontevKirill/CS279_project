@@ -1,4 +1,4 @@
-"""Run Boltz-2 on the same prepared case as AF3 and rank its outputs."""
+"""Run Boltz (Boltz-1 or Boltz-2) on the same prepared case as AF3 and rank its outputs."""
 
 import csv
 import json
@@ -21,7 +21,7 @@ SAMPLING_STEPS = 200  # Same as AF3's fixed diffusion step count.
 
 def boltz_input(fold_input: dict, template_dir: Path, msa_paths: dict[str, Path] | None = None,
                 templates_per_chain: int | None = None) -> dict:
-    """Translate the AF3 input into the Boltz-2 schema with the same chains and templates.
+    """Translate the AF3 input into the Boltz input schema with the same chains and templates.
 
     Boltz-2 treats each template file as a separate complex-wide template and processes
     all of them at once, so memory grows with the total number of files. Only the first
@@ -51,10 +51,10 @@ def boltz_input(fold_input: dict, template_dir: Path, msa_paths: dict[str, Path]
         elif 'ligand' in item:
             ligand = item['ligand']
             if len(ligand['ccdCodes']) != 1:
-                raise ValueError(f'Boltz-2 supports single-component CCD ligands only: {ligand["id"]}')
+                raise ValueError(f'Boltz supports single-component CCD ligands only: {ligand["id"]}')
             sequences.append({'ligand': {'id': ligand['id'], 'ccd': ligand['ccdCodes'][0]}})
         else:
-            raise ValueError(f'Unsupported AF3 input entity for Boltz-2: {sorted(item)}')
+            raise ValueError(f'Unsupported AF3 input entity for Boltz: {sorted(item)}')
     result = {'version': 1, 'sequences': sequences}
     if templates:
         result['templates'] = templates
@@ -92,23 +92,29 @@ def select_boltz_prediction(seed_dirs: dict[int, Path], job_name: str) -> Predic
             summary = json.loads(summary_path.read_text())
             score = float(summary['confidence_score'])
             if not math.isfinite(score):
-                raise ValueError('Boltz-2 produced a non-finite confidence score.')
+                raise ValueError('Boltz produced a non-finite confidence score.')
             candidates.append((score, seed, sample, predictions / f'{job_name}_model_{sample}.cif', summary))
     if not candidates:
-        raise ValueError('Boltz-2 produced no ranked predictions.')
+        raise ValueError('Boltz produced no ranked predictions.')
     # Same rule as AF3: highest model confidence, then lowest seed and sample. Reference RMSD is never used.
     score, seed, sample, structure, summary = min(candidates, key=lambda c: (-c[0], c[1], c[2]))
     if not structure.exists():
-        raise FileNotFoundError(f'The highest-ranked Boltz-2 prediction is missing: {structure}')
+        raise FileNotFoundError(f'The highest-ranked Boltz prediction is missing: {structure}')
     return Prediction(structure, score, seed, sample, summary)
 
 
-class Boltz2:
-    name = 'Boltz-2'
+MODEL_NAMES = {'boltz1': 'Boltz-1', 'boltz2': 'Boltz-2'}
+
+
+class Boltz:
+    """Boltz predictor; `settings.boltz_model` selects Boltz-1 or Boltz-2 from the same package."""
 
     def __init__(self, environment_dir: Path, settings: PipelineSettings):
+        if settings.boltz_model not in MODEL_NAMES:
+            raise ValueError(f'boltz_model must be one of {sorted(MODEL_NAMES)}.')
         self.executable = Path(environment_dir).resolve() / 'bin' / 'boltz'
         self.settings = settings
+        self.name = MODEL_NAMES[settings.boltz_model]
 
     def _compute_capability(self) -> float:
         result = subprocess.run(['nvidia-smi', '--query-gpu=compute_cap', '--format=csv,noheader'],
@@ -119,7 +125,7 @@ class Boltz2:
         settings = self.settings
         if settings.boltz_msa_rows < 1:
             raise ValueError('boltz_msa_rows must be positive.')
-        options = ['--model', 'boltz2', '--cache', str(settings.cache_dir.resolve() / 'boltz'),
+        options = ['--model', settings.boltz_model, '--cache', str(settings.cache_dir.resolve() / 'boltz'),
                    '--recycling_steps', str(settings.num_recycles),
                    '--sampling_steps', str(SAMPLING_STEPS),
                    '--diffusion_samples', str(settings.num_diffusion_samples),
@@ -136,7 +142,7 @@ class Boltz2:
 
     def predict(self, case, output_dir: Path) -> Prediction:
         if not self.executable.exists():
-            raise FileNotFoundError('Run the Boltz-2 installation cell first.')
+            raise FileNotFoundError('Run the Boltz installation cell first.')
         output_dir = Path(output_dir).resolve()
         if output_dir.exists() and any(output_dir.iterdir()):
             raise FileExistsError(f'{output_dir} exists. Select a new results folder for another run.')
@@ -166,9 +172,13 @@ class Boltz2:
         shutil.copy2(selected.structure, destination)
         (selected_dir / 'summary_confidences.json').write_text(json.dumps(selected.summary, indent=2))
         (selected_dir / 'selection.json').write_text(json.dumps({
-            'criterion': 'maximum Boltz-2 confidence_score', 'ranking_score': selected.ranking_score,
+            'criterion': f'maximum {self.name} confidence_score', 'ranking_score': selected.ranking_score,
             'seed': selected.seed, 'sample': selected.sample, 'original_path': str(selected.structure),
             'boltz_version': BOLTZ_VERSION, 'msa_source': 'Boltz ColabFold server query (first seed)'},
             indent=2))
         selected.structure = destination
         return selected
+
+
+# Earlier notebook cells construct Boltz2(...); it is the same class.
+Boltz2 = Boltz
