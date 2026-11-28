@@ -32,7 +32,8 @@ def _residue_atoms(residue):
     return atoms
 
 
-def load_structure(path: Path, model_index: int = 0) -> StructureData:
+def load_structure(path: Path, model_index: int = 0, *, entity_id: str | None = None) -> StructureData:
+    """Read a structure, or only one requested entity for template extraction."""
     path = Path(path)
     if path.suffix.lower() not in {".cif", ".mmcif", ".pdb", ".ent"}:
         raise ValueError(f"Expected a .cif, .mmcif, or .pdb file: {path}")
@@ -43,6 +44,8 @@ def load_structure(path: Path, model_index: int = 0) -> StructureData:
         structure.setup_entities()
         structure.assign_label_seq_id()
         for entity in structure.entities:
+            if entity_id is not None and entity.name != entity_id:
+                continue
             if entity.entity_type == gemmi.EntityType.Polymer and not entity.full_sequence:
                 raise ValueError(f"{path}: PDB SEQRES is required. Use the deposited mmCIF file.")
         block = structure.make_mmcif_document().sole_block()
@@ -58,10 +61,17 @@ def load_structure(path: Path, model_index: int = 0) -> StructureData:
         if row.get('db_name') == 'UNP':
             accessions.setdefault(row['entity_id'], []).append(row['pdbx_db_accession'])
     entities = {sub: entity for entity in structure.entities for sub in entity.subchains}
+    if entity_id is not None and not any(entity.name == entity_id for entity in structure.entities):
+        raise ValueError(f'Entity {entity_id} does not exist in {path}')
+    selected_subchains = {sub for sub, entity in entities.items()
+                          if entity_id is None or entity.name == entity_id}
     proteins, ligands = {}, {}
     water_present = False
     for chain in structure[model_index]:
         for residue in chain:
+            # Select the search hit before reading atoms or validating sequences.
+            if entity_id is not None and residue.subchain not in selected_subchains:
+                continue
             if residue.is_water():
                 water_present = True
                 continue

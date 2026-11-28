@@ -75,6 +75,10 @@ when a case has no G protein.
 - Templates contain one protein chain, not ligand coordinates or the original
   receptor/G-protein arrangement. The AF3 input contains sequences and ligand CCD
   codes. It does not contain the selected experimental coordinates.
+- Candidate extraction reads only the protein entity returned by sequence search.
+  Unrelated peptides, chemical groups, or nucleic acids in the downloaded complex
+  are not processed as part of that template. Validation still applies to the
+  selected entity and to experimental inputs.
 - Other structures of the same receptor can still be templates. This exclusion
   does not remove structures from the predictor's training data and does not
   establish an independent test of generalization to new receptors.

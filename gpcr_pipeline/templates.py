@@ -82,7 +82,7 @@ class PdbTemplateSearch:
                 response = self.session.get(f'https://files.rcsb.org/download/{entry}.cif', timeout=90)
                 response.raise_for_status()
                 path.write_text(response.text, encoding='utf-8')
-            structure = load_structure(path)
+            structure = load_structure(path, entity_id=entity)
             if structure.entry_id in self.excluded:
                 continue
             chains = [chain for chain in structure.proteins.values() if chain.entity_id == entity]

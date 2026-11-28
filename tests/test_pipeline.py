@@ -105,6 +105,43 @@ def test_template_indices_account_for_unresolved_residues(structure_factory, tmp
     assert audit[0]['resolved_query_coverage'] == 0.75
 
 
+def test_template_search_ignores_unrelated_amidated_peptide(structure_factory, tmp_path):
+    import gemmi
+
+    path = structure_factory('reference.cif')
+    query = load_structure(path).proteins['A']
+    structure = gemmi.read_structure(str(path))
+    for entity in structure.entities:
+        if entity.name == '2':
+            entity.full_sequence = [*entity.full_sequence, 'NH2']
+    structure.make_mmcif_document().write_file(str(path))
+    search = PdbTemplateSearch(tmp_path / 'cache', {'8ABC'}, maximum=1)
+    shutil.copy2(path, search.cache / '9XYZ.cif')
+    search._search = lambda _: [{'identifier': '9XYZ_1'}]
+
+    templates, audit = search.find(query)
+
+    assert len(templates) == 1
+    assert audit[0]['entity_id'] == '1'
+    assert audit[0]['chain_id'] == 'A'
+    assert templates[0]['queryIndices'] == [0, 1, 2, 3]
+    assert templates[0]['templateIndices'] == [0, 1, 2, 3]
+    extracted = load_structure(path, entity_id='1')
+    assert set(extracted.proteins) == {'A'}
+    assert not extracted.ligands
+    # A genuinely unsupported selected entity must still fail validation.
+    with pytest.raises(ValueError, match='Unsupported protein sequence'):
+        load_structure(path, entity_id='2')
+    with pytest.raises(ValueError, match='Unsupported protein sequence'):
+        load_structure(path)
+
+
+def test_template_entity_must_exist(structure_factory):
+    path = structure_factory('reference.cif')
+    with pytest.raises(ValueError, match='Entity 99 does not exist'):
+        load_structure(path, entity_id='99')
+
+
 def test_overlapping_roles_rejected(structure_factory):
     path = structure_factory('reference.cif')
     with pytest.raises(ValueError, match='overlap'):
