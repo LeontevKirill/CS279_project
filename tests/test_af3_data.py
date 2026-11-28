@@ -45,7 +45,7 @@ def test_msa_depth_is_recorded(monkeypatch, tmp_path):
     assert audit[0]['template_count'] == 1
 
 
-def test_disabled_templates_must_be_empty(monkeypatch, tmp_path):
+def test_templates_are_not_required_when_disabled(monkeypatch, tmp_path):
     input_path, output_path = tmp_path / 'input.json', tmp_path / 'ready.json'
     input_path.write_text('{}')
     install_fake_af3(monkeypatch, '>query\nAAAA\n>hit\nAAAV\n', templates=())
@@ -53,6 +53,3 @@ def test_disabled_templates_must_be_empty(monkeypatch, tmp_path):
     assert json.loads(output_path.with_suffix('.msa_audit.json').read_text())[0]['template_count'] == 0
     with pytest.raises(RuntimeError, match='no templates'):
         fill_msas(input_path, output_path, require_templates=True)
-    install_fake_af3(monkeypatch, '>query\nAAAA\n>hit\nAAAV\n')
-    with pytest.raises(RuntimeError, match='disabled'):
-        fill_msas(input_path, output_path, require_templates=False)

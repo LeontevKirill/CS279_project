@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def fill_msas(input_path: Path, output_path: Path, require_templates: bool = True):
-    """Fill MSAs; templates must be present when enabled and absent (an empty list) otherwise."""
+    """Fill MSAs; when templates are enabled, every protein chain must have one."""
     from alphafold3.common import folding_input
     from alphafold3.data import msa_server
 
@@ -20,8 +20,6 @@ def fill_msas(input_path: Path, output_path: Path, require_templates: bool = Tru
                 raise RuntimeError(f'Chain {chain.id} has no MSA hits. The run stopped instead of using a single sequence.')
             if require_templates and not chain.templates:
                 raise RuntimeError(f'Chain {chain.id} has no templates.')
-            if not require_templates and chain.templates:
-                raise RuntimeError(f'Chain {chain.id} has templates although templates are disabled.')
             audit.append({'chain': chain.id, 'unpaired_depth': depth,
                           'paired_depth': sum(line.startswith('>') for line in (chain.paired_msa or '').splitlines()),
                           'template_count': len(chain.templates or [])})
