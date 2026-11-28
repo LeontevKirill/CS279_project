@@ -11,8 +11,9 @@ import subprocess
 from .af3 import run_logged
 from .models import PipelineSettings, Prediction
 
-# Boltz prints this and exits with status 0 when it cannot read an input.
-BOLTZ_FAILURE_MARKERS = ('Failed to process',)
+# Boltz prints these and still exits with status 0: an unreadable input, or a GPU
+# out-of-memory error during prediction (the example is skipped).
+BOLTZ_FAILURE_MARKERS = ('Failed to process', 'ran out of memory', 'Number of failed examples')
 
 BOLTZ_VERSION = '2.2.1'
 SAMPLING_STEPS = 200  # Same as AF3's fixed diffusion step count.

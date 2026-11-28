@@ -75,8 +75,9 @@ iteration. Boltz shows its own progress bar.
 
 If the prediction cell is interrupted or fails, the AF3 or Boltz process is
 stopped so that it does not keep running in the background and holding GPU
-memory. Boltz reports unreadable inputs with "Failed to process" while exiting
-normally; the pipeline treats that line as an error and shows Boltz's message.
+memory. Boltz reports unreadable inputs ("Failed to process") and GPU
+out-of-memory errors ("ran out of memory, skipping batch") while exiting
+normally; the pipeline treats those lines as errors and shows Boltz's message.
 
 ## Molecule selection
 
