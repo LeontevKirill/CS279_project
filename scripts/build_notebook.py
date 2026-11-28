@@ -128,6 +128,7 @@ PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
             pair_attention_chunk_size=64,
             gpu_memory_fraction=0.95,
             boltz_msa_rows=1024,
+            boltz_templates_per_chain=1,
             max_templates=4,
             max_template_date=None,
             excluded_template_ids=(),

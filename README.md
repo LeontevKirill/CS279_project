@@ -150,10 +150,19 @@ Boltz-2 (Boltz 2.2.1, `--model boltz2`) predicts the same case as AF3. The
 pipeline translates the AF3 input into a Boltz-2 input with the same chain IDs,
 sequences, modified residues, ligand CCD codes, and templates.
 
-- **Templates:** Boltz-2 receives the same template files as AF3. Each file holds
-  one protein chain and is assigned to its query chain. Boltz realigns the
-  template to the query itself with an ungapped local alignment, so its residue
-  mapping can differ from AF3's global BLOSUM62 mapping.
+- **Templates:** Boltz-2 receives only the highest-ranked template of each chain
+  (`boltz_templates_per_chain=1`), taken from AF3's template list; AF3 receives up
+  to `max_templates` (4) per chain. Boltz-2 treats every template file as a
+  separate complex-wide template and processes all of them at once, with
+  full-precision features the size of the whole complex for each. With 4
+  templates for each of 5 chains (20 files), 8J19 ran out of memory on a 24 GB L4
+  in the first second. AF3 instead combines one template per chain into each of
+  its 4 template slots. Merging per-chain templates from different PDB entries
+  into one Boltz template file is not an option, because Boltz lets chains in the
+  same file see each other's relative positions. Boltz realigns each template to
+  its query chain with an ungapped local alignment, so its residue mapping can
+  differ from AF3's global BLOSUM62 mapping. **This is a difference between the
+  predictors' inputs and should be stated when comparing them.**
 - **MSAs:** Boltz queries the ColabFold server itself (`--use_msa_server`, greedy
   pairing). Its alignments can therefore differ from AF3's. With several seeds,
   later seeds reuse the MSA files from the first seed's run.

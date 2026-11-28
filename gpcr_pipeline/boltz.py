@@ -19,8 +19,17 @@ BOLTZ_VERSION = '2.2.1'
 SAMPLING_STEPS = 200  # Same as AF3's fixed diffusion step count.
 
 
-def boltz_input(fold_input: dict, template_dir: Path, msa_paths: dict[str, Path] | None = None) -> dict:
-    """Translate the AF3 input into the Boltz-2 schema with the same chains and templates."""
+def boltz_input(fold_input: dict, template_dir: Path, msa_paths: dict[str, Path] | None = None,
+                templates_per_chain: int | None = None) -> dict:
+    """Translate the AF3 input into the Boltz-2 schema with the same chains and templates.
+
+    Boltz-2 treats each template file as a separate complex-wide template and processes
+    all of them at once, so memory grows with the total number of files. Only the first
+    `templates_per_chain` AF3 templates of each chain (the highest-ranked search hits)
+    are passed; None passes all of them.
+    """
+    if templates_per_chain is not None and templates_per_chain < 1:
+        raise ValueError('templates_per_chain must be positive or None.')
     template_dir = Path(template_dir)
     template_dir.mkdir(parents=True, exist_ok=True)
     sequences, templates = [], []
@@ -34,7 +43,7 @@ def boltz_input(fold_input: dict, template_dir: Path, msa_paths: dict[str, Path]
                 entry['modifications'] = [{'position': m['ptmPosition'], 'ccd': m['ptmType']}
                                           for m in chain['modifications']]
             sequences.append({'protein': entry})
-            for number, template in enumerate(chain.get('templates') or [], 1):
+            for number, template in enumerate((chain.get('templates') or [])[:templates_per_chain], 1):
                 # Boltz uses the file stem as the template ID, so stems must be unique.
                 path = template_dir / f'{chain["id"]}_{number}.cif'
                 path.write_text(template['mmcif'], encoding='utf-8')
@@ -136,7 +145,8 @@ class Boltz2:
             seed_dir.mkdir()
             # YAML is a superset of JSON; no YAML writer is needed in the AF3 environment.
             input_path.write_text(json.dumps(
-                boltz_input(case.fold_input, seed_dir / 'templates', msa_paths), indent=2), encoding='utf-8')
+                boltz_input(case.fold_input, seed_dir / 'templates', msa_paths,
+                            self.settings.boltz_templates_per_chain), indent=2), encoding='utf-8')
             command = [str(self.executable), 'predict', str(input_path), '--out_dir', str(seed_dir),
                        '--seed', str(seed), *options]
             if msa_paths is None:

@@ -33,6 +33,16 @@ def test_boltz_input_keeps_chains_ligands_and_templates(tmp_path):
     assert (tmp_path / 'templates' / 'A_2.cif').read_text() == 'data_two\n'
 
 
+def test_boltz_gets_only_the_top_templates_per_chain(tmp_path):
+    result = boltz_input(FOLD_INPUT, tmp_path / 'templates', templates_per_chain=1)
+    assert [(t['chain_id'], t['cif'].replace('\\', '/').rsplit('/', 1)[-1]) for t in result['templates']] == [
+        ('A', 'A_1.cif'), ('B', 'B_1.cif')]
+    assert (tmp_path / 'templates' / 'A_1.cif').read_text() == 'data_one\n'
+    assert not (tmp_path / 'templates' / 'A_2.cif').exists()
+    with pytest.raises(ValueError):
+        boltz_input(FOLD_INPUT, tmp_path / 'other', templates_per_chain=0)
+
+
 def test_boltz_input_rejects_multi_component_ligand(tmp_path):
     fold_input = {'sequences': [{'ligand': {'id': 'A', 'ccdCodes': ['NAG', 'NAG']}}]}
     with pytest.raises(ValueError, match='single-component'):
