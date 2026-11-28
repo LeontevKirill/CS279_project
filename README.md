@@ -168,7 +168,7 @@ empty fields.
 | `rmsd_total` | Optimal global RMSD of receptor/G-protein backbone atoms plus selected ligand heavy atoms. |
 | `rmsd_ligands_receptor_aligned` | Ligand heavy-atom RMSD after receptor alignment, with no ligand refit. |
 | `rmsd_proteins_receptor_aligned` | G-protein backbone RMSD after receptor alignment, with no G-protein refit. |
-| `rmsd_receptor` | Optimal receptor backbone RMSD. |
+| `rmsd_receptor` | Optimal receptor backbone RMSD over natural receptor residues (no tags, fusions, or mutated positions). |
 | `rmsd_interface_receptor_aligned` | Receptor backbone RMSD at the receptor batch's G-protein interface residues, after a fit on all natural receptor residues. Measures interface shape and placement relative to the receptor. |
 | `rmsd_interface_interface_aligned` | Receptor backbone RMSD at the same interface residues, after a fit on those residues only. Measures local interface shape. |
 | `binding_energy_experimental` | PRODIGY estimate from the experimental receptor/G-protein complex. Repeated in all rows of the case. |
@@ -252,8 +252,11 @@ cytoplasmic loops sit next to the G-protein interface and can bias the positions
 of TM5 and TM6. One check is to compare experimental structures of the same state
 that use different constructs.
 
-The existing `rmsd_receptor` column is unchanged and still fits all resolved
-receptor-chain residues, including fusion residues that are part of the chain.
+The same natural-residue rule applies to every use of the receptor: `rmsd_receptor`,
+the receptor fit that frames `rmsd_ligands_receptor_aligned` and
+`rmsd_proteins_receptor_aligned`, the receptor atoms in `rmsd_total`, and the
+receptor atoms in the PRODIGY inputs. Fusion proteins and tags in the receptor
+chain therefore never enter a reported value.
 
 ### PRODIGY
 

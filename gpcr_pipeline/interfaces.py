@@ -12,14 +12,7 @@ import json
 
 import numpy as np
 
-from .metrics import rigid_fit
-
-
-def natural_positions(protein, accessions) -> dict[int, int]:
-    """Full-sequence position -> UniProt position for natural receptor residues only."""
-    accessions = set(accessions)
-    return {position: number for position, (accession, number) in protein.reference_positions.items()
-            if accession in accessions}
+from .metrics import natural_positions, rigid_fit
 
 
 def contact_residues(data, spec, accessions, cutoff: float) -> set[int]:

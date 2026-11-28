@@ -4,11 +4,14 @@ from pathlib import Path
 
 import gemmi
 
-from .metrics import protein_atom_pairs
+from .metrics import natural_positions, protein_atom_pairs
 
 
-def write_affinity_pair(case, prediction, output_dir):
-    """Use the same resolved heavy atoms in both inputs; omit other molecules."""
+def write_affinity_pair(case, prediction, output_dir, receptor_accessions):
+    """Use the same resolved heavy atoms in both inputs; omit other molecules.
+
+    The receptor contributes natural residues only; tags and fusion proteins are omitted.
+    """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     selections = (case.spec.receptor_chain, *case.spec.gprotein_chains)
@@ -21,6 +24,9 @@ def write_affinity_pair(case, prediction, output_dir):
         reference = case.reference.proteins[original]
         predicted = prediction.proteins[case.protein_map[original]]
         pairs = protein_atom_pairs(reference, predicted)
+        if original == case.spec.receptor_chain:
+            natural = natural_positions(reference, receptor_accessions)
+            pairs = [pair for pair in pairs if pair[0] in natural]
         residues = [{}, {}]
         chains = [gemmi.Chain(chr(65 + index)), gemmi.Chain(chr(65 + index))]
         for position, name, ref_atom, pred_atom in pairs:

@@ -31,6 +31,16 @@ def rmsd(mobile, reference):
     return result
 
 
+def natural_positions(protein, accessions) -> dict[int, int]:
+    """Full-sequence position -> UniProt position for natural receptor residues only.
+
+    Tags, linkers, fusion proteins, and positions listed as differing from UniProt are absent.
+    """
+    accessions = set(accessions)
+    return {position: number for position, (accession, number) in protein.reference_positions.items()
+            if accession in accessions}
+
+
 def protein_atom_pairs(reference, predicted, atom_names=None):
     if reference.sequence != predicted.sequence:
         raise ValueError(f'Predicted sequence for {predicted.chain_id} differs from input chain {reference.chain_id}.')
@@ -49,14 +59,21 @@ def protein_atom_pairs(reference, predicted, atom_names=None):
     return pairs
 
 
-def measure(case: PreparedCase, predicted: StructureData, backbone_atoms=('N', 'CA', 'C', 'O')):
+def measure(case: PreparedCase, predicted: StructureData, backbone_atoms=('N', 'CA', 'C', 'O'), *,
+            receptor_accessions):
+    """Receptor atoms are natural receptor residues only (UniProt-mapped, not mutated)."""
     reference = case.reference
+    natural = natural_positions(reference.proteins[case.spec.receptor_chain], receptor_accessions)
+    if not natural:
+        raise ValueError(f'{case.spec.structure}: no UniProt mapping for the receptor chain.')
     groups = {'receptor': [], 'proteins': [], 'ligands': []}
     for chain in (case.spec.receptor_chain, *case.spec.gprotein_chains):
         mapped = case.protein_map[chain]
         if mapped not in predicted.proteins:
             raise ValueError(f'Predicted protein chain {mapped} is missing.')
         pairs = protein_atom_pairs(reference.proteins[chain], predicted.proteins[mapped], backbone_atoms)
+        if chain == case.spec.receptor_chain:
+            pairs = [pair for pair in pairs if pair[0] in natural]
         group = 'receptor' if chain == case.spec.receptor_chain else 'proteins'
         groups[group].extend((ref.xyz, pred.xyz) for _, _, ref, pred in pairs)
     ligand_counts = {}
@@ -86,6 +103,7 @@ def measure(case: PreparedCase, predicted: StructureData, backbone_atoms=('N', '
     total_rotation, total_translation = rigid_fit(total_pred, total_ref)
     metrics['rmsd_total'] = rmsd(total_pred @ total_rotation + total_translation, total_ref)
     audit = {'protein_atom_names': list(backbone_atoms),
+             'receptor_residues': 'natural receptor residues only (UniProt-mapped; no tags, fusions, or mutations)',
              'atom_counts': {name: len(pairs) for name, pairs in groups.items()},
              'ligand_atom_counts': ligand_counts,
              'ligand_mapping': 'CCD atom name; no ligand refit or symmetry permutation',

@@ -159,7 +159,9 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
                 'units': {'rmsd': 'angstrom', 'binding_energy': 'kcal/mol'},
                 'definitions': {
                     'rmsd_total': 'Independent global fit of receptor/G-protein backbone and selected ligand heavy atoms.',
-                    'rmsd_receptor': 'Receptor backbone after optimal receptor alignment.',
+                    'rmsd_receptor': 'Natural receptor residue backbone after optimal receptor alignment.',
+                    'receptor_atoms': 'Every receptor-based value (RMSDs, receptor fit, PRODIGY) uses natural '
+                                      'receptor residues only: UniProt-mapped, no tags, fusions, or mutations.',
                     'rmsd_ligands_receptor_aligned': 'Ligand heavy atoms after receptor fit; no ligand refit.',
                     'rmsd_proteins_receptor_aligned': 'G-protein backbone after receptor fit; no G-protein refit.',
                     'rmsd_interface_receptor_aligned': 'Receptor backbone at the batch G-protein interface residues '
@@ -199,7 +201,8 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
                 predictor_dir = case_dir / predictor.name
                 prediction = predictor.predict(case, predictor_dir)
                 predicted = load_structure(prediction.structure)
-                metrics, metric_audit = measure(case, predicted, settings.backbone_atoms)
+                metrics, metric_audit = measure(case, predicted, settings.backbone_atoms,
+                                                receptor_accessions=accessions)
                 definition = interfaces[accessions]
                 if definition is None:
                     metrics.update(rmsd_interface_receptor_aligned=None, rmsd_interface_interface_aligned=None)
@@ -212,7 +215,7 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
                 predicted_energy = None
                 if spec.gprotein_chains:
                     ref_path, pred_path, receptor, partners, count = write_affinity_pair(
-                        case, predicted, predictor_dir / 'prodigy')
+                        case, predicted, predictor_dir / 'prodigy', accessions)
                     # The experimental input holds every resolved reference atom, so it is the
                     # same for all predictors; score it once.
                     if reference_affinity is None:
