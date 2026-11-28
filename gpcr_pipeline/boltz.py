@@ -8,8 +8,11 @@ import re
 import shutil
 import subprocess
 
-from .af3 import AlphaFold3
+from .af3 import run_logged
 from .models import PipelineSettings, Prediction
+
+# Boltz prints this and exits with status 0 when it cannot read an input.
+BOLTZ_FAILURE_MARKERS = ('Failed to process',)
 
 BOLTZ_VERSION = '2.2.1'
 SAMPLING_STEPS = 200  # Same as AF3's fixed diffusion step count.
@@ -128,7 +131,7 @@ class Boltz2:
                        '--seed', str(seed), *options]
             if msa_paths is None:
                 command.append('--use_msa_server')
-            AlphaFold3._run(command, seed_dir / 'boltz.log')
+            run_logged(command, seed_dir / 'boltz.log', failure_markers=BOLTZ_FAILURE_MARKERS)
             seed_dirs[seed] = seed_dir
             if msa_paths is None:
                 msa_paths = reuse_msas(seed_dir, case.fold_input)

@@ -62,6 +62,12 @@ def main() -> None:
     print(f'AF3 pair-transition block size: {options.pair_transition_shard_size}', flush=True)
     print(f'AF3 pair-attention chunk spec: {attention_chunk_spec(options.pair_attention_chunk_size)}', flush=True)
     print(f'XLA_CLIENT_MEM_FRACTION: {os.environ.get("XLA_CLIENT_MEM_FRACTION", "JAX default")}', flush=True)
+    from .af3_progress import install as install_progress
+    try:
+        install_progress()
+        print('AF3 progress reporting: trunk passes and every 10% of diffusion steps.', flush=True)
+    except ImportError as error:  # Progress lines only; predictions do not depend on them.
+        print(f'AF3 progress reporting unavailable: {error}', flush=True)
     sys.argv = [str(options.runner_path), *runner_arguments]
     runner.run()
 

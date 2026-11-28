@@ -103,14 +103,46 @@ class AlphaFold3:
 
     @staticmethod
     def _run(command, log_path, environment=None):
-        print(f'Running {command[1]}; log: {log_path}', flush=True)
-        with log_path.open('w', encoding='utf-8') as log:
-            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       text=True, env=environment, bufsize=1)
+        run_logged(command, log_path, environment)
+
+
+def stop_process(process, grace_seconds=30):
+    """Terminate a child process, then kill it if it does not exit in time."""
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=grace_seconds)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def run_logged(command, log_path, environment=None, failure_markers=()):
+    """Run a predictor process, stream and save its output, and never leave it running.
+
+    If the notebook cell is interrupted or anything else fails while waiting, the child
+    process is stopped so it does not keep holding GPU memory. A line containing one of
+    `failure_markers` is an error even when the process exits with status 0.
+    """
+    print(f'Running {command[1]}; log: {log_path}', flush=True)
+    failures = []
+    with Path(log_path).open('w', encoding='utf-8') as log:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   text=True, env=environment, bufsize=1)
+        try:
             for line in process.stdout:
                 print(line, end='', flush=True)
                 log.write(line)
                 log.flush()
+                if any(marker in line for marker in failure_markers):
+                    failures.append(line.strip())
             code = process.wait()
-        if code:
-            raise subprocess.CalledProcessError(code, command)
+        except BaseException:
+            stop_process(process)
+            print(f'Stopped {command[0]} (process {process.pid}).', flush=True)
+            raise
+    if code:
+        raise subprocess.CalledProcessError(code, command)
+    if failures:
+        raise RuntimeError(f'{Path(command[0]).name} reported a failure (see {log_path}): ' + ' | '.join(failures))

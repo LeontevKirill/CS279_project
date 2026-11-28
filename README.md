@@ -56,6 +56,28 @@ with these settings still needs to be confirmed; neither runtime nor total
 memory is guaranteed. The settings are saved in `run_manifest.json` and printed
 in `inference.log`.
 
+## Progress and process handling
+
+AF3 compiles each prediction into one GPU program, so it normally prints nothing
+during inference. The runner wraps AF3's trunk recycle loop and diffusion loop
+(without editing AF3 files) so that each finished iteration reports to the log:
+
+```text
+AF3 progress: trunk pass 3/11 at 07:31:05 (2m 01s per pass, about 16m 08s left)
+AF3 progress: diffusion step 100/200 at 07:58:40 (0m 41s per 20 steps, about 3m 25s left)
+```
+
+There is one line per trunk pass (the initial pass plus each recycle) and one
+line per 10% of diffusion steps. The estimate averages the completed intervals
+of the current phase and excludes compilation and the confidence head. Results
+are unchanged; each report reads back one number so that it runs after that
+iteration. Boltz shows its own progress bar.
+
+If the prediction cell is interrupted or fails, the AF3 or Boltz process is
+stopped so that it does not keep running in the background and holding GPU
+memory. Boltz reports unreadable inputs with "Failed to process" while exiting
+normally; the pipeline treats that line as an error and shows Boltz's message.
+
 ## Molecule selection
 
 The GPR84 draft includes all other proteins as auxiliary chains and all non-water
