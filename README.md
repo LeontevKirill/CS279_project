@@ -113,10 +113,24 @@ when a case has no G protein.
 
 ## MSA and templates
 
+**Templates are off by default** (`max_templates=0`). Neither AF3 nor Boltz-2
+receives structural templates, so predictions rely on sequence, MSAs, and the
+learned model only, approximating prediction without known related structures.
+No template search or receptor exclusion lookup runs, AF3 receives an explicit
+empty template list for every protein chain, and `run_manifest.json` records
+`"templates": "disabled (max_templates=0)"`. Setting `max_templates` to a positive
+number enables the template search described below.
+
+This is not a fully de novo setting: both models were trained on PDB structures
+(AF3 up to 2021-09-30, Boltz-2 up to 2023-06-01) and can still recognize related
+receptors and G proteins through the MSA and their learned weights. All GPR84
+entries used during development were released later (from 2023-06-21 on), so
+none of them was in either training set.
+
 - The class AF3 fork queries the ColabFold/MMseqs2 server for unpaired and paired
   protein MSAs. The run stops if a protein has no unpaired MSA hits; it does not
   silently switch to a single sequence. MSA depths are saved.
-- The pipeline searches experimental PDB protein entities through RCSB sequence
+- With templates enabled, the pipeline searches experimental PDB protein entities through RCSB sequence
   search. It selects up to four templates per protein from different entries,
   with at least 30% resolved query coverage. Search results use an identity cutoff
   of 0.3 and an E-value cutoff of 0.001. Global BLOSUM62 alignments map the full
@@ -150,7 +164,7 @@ Boltz-2 (Boltz 2.2.1, `--model boltz2`) predicts the same case as AF3. The
 pipeline translates the AF3 input into a Boltz-2 input with the same chain IDs,
 sequences, modified residues, ligand CCD codes, and templates.
 
-- **Templates:** Boltz-2 receives only the highest-ranked template of each chain
+- **Templates:** none by default, as for AF3. With templates enabled, Boltz-2 receives only the highest-ranked template of each chain
   (`boltz_templates_per_chain=1`), taken from AF3's template list; AF3 receives up
   to `max_templates` (4) per chain. Boltz-2 treats every template file as a
   separate complex-wide template and processes all of them at once, with

@@ -93,12 +93,17 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
     if (output / 'run_manifest.json').exists():
         raise FileExistsError(f'{output} already contains a run. Use a new output_dir.')
     references = [load_structure(case.structure) for case in cases]
-    excluded = {data.entry_id.upper() for data in references} | {x.upper() for x in settings.excluded_template_ids}
-    for data in references:
-        if not re.fullmatch(r'[0-9][A-Z0-9]{3}|PDB_[A-Z0-9]{8}', data.entry_id):
-            raise ValueError(f'{data.path}: a deposited PDB entry ID is required to exclude this reference from templates.')
-    search = template_search or PdbTemplateSearch(settings.cache_dir / 'templates', excluded,
-                                                 settings.max_templates, settings.max_template_date)
+    if settings.max_templates < 0:
+        raise ValueError('max_templates must be 0 (no templates) or positive.')
+    use_templates = settings.max_templates > 0
+    excluded, search = set(), None
+    if use_templates:
+        excluded = {data.entry_id.upper() for data in references} | {x.upper() for x in settings.excluded_template_ids}
+        for data in references:
+            if not re.fullmatch(r'[0-9][A-Z0-9]{3}|PDB_[A-Z0-9]{8}', data.entry_id):
+                raise ValueError(f'{data.path}: a deposited PDB entry ID is required to exclude this reference from templates.')
+        search = template_search or PdbTemplateSearch(settings.cache_dir / 'templates', excluded,
+                                                     settings.max_templates, settings.max_template_date)
     receptor_accessions, case_accessions = set(), []
     for spec, data in zip(cases, references, strict=True):
         accessions = spec.receptor_accessions or data.proteins[spec.receptor_chain].accessions
@@ -134,14 +139,18 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
         print(f'Receptor batch {"/".join(key)}: {len(batch_cases)} case(s); G-protein interface: '
               + (f'{len(definition["residues"])} residues from {len(definition["structures"])} bound structure(s).'
                  if definition else 'none (no G-protein-bound structure).'), flush=True)
-    receptor_entries = search.exclude_receptor_entries(receptor_accessions)
-    missing_reference_ids = {data.entry_id for data in references} - receptor_entries
-    if missing_reference_ids:
-        raise ValueError('The receptor UniProt lookup did not include these experimental entries: '
-                         f'{sorted(missing_reference_ids)}. Check receptor_accessions before prediction.')
-    excluded.update(receptor_entries)
-    print(f'Excluded {len(receptor_entries)} PDB entries containing receptor(s) '
-          f'{", ".join(sorted(receptor_accessions))}.', flush=True)
+    if use_templates:
+        receptor_entries = search.exclude_receptor_entries(receptor_accessions)
+        missing_reference_ids = {data.entry_id for data in references} - receptor_entries
+        if missing_reference_ids:
+            raise ValueError('The receptor UniProt lookup did not include these experimental entries: '
+                             f'{sorted(missing_reference_ids)}. Check receptor_accessions before prediction.')
+        excluded.update(receptor_entries)
+        print(f'Excluded {len(receptor_entries)} PDB entries containing receptor(s) '
+              f'{", ".join(sorted(receptor_accessions))}.', flush=True)
+    else:
+        print('Templates disabled (max_templates=0): no template search; AF3 and Boltz-2 get no templates.',
+              flush=True)
     affinity = affinity or ProdigyAffinity(settings.temperature_c)
     versions = {}
     for package in ('gemmi', 'biopython', 'numpy', 'prodigy-prot', 'alphafold3-open'):
@@ -152,7 +161,9 @@ def run_pipeline(cases, predictors, settings: PipelineSettings, affinity=None, t
     revision = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True)
     manifest = {'settings': asdict(settings), 'predictors': names,
                 'repository_commit': revision.stdout.strip() if revision.returncode == 0 else None,
-                'package_versions': versions, 'excluded_template_ids': sorted(excluded),
+                'package_versions': versions,
+                'templates': 'enabled' if use_templates else 'disabled (max_templates=0)',
+                'excluded_template_ids': sorted(excluded),
                 'excluded_receptor_accessions': sorted(receptor_accessions),
                 'cases': [asdict(case) for case in cases],
                 'receptor_batches': batch_manifest,

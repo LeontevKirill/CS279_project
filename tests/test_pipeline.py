@@ -60,7 +60,7 @@ def test_four_compositions_and_dataset_nulls(structure_factory, tmp_path, partne
     case = CaseSpec(path, 'A', tuple(data.ligands), ('B',) if partner else (),
                     receptor_name='Test receptor', receptor_accessions=('P12345',))
     affinity = FixtureAffinity()
-    rows = run_pipeline([case], FixturePredictor(), PipelineSettings(output_dir=tmp_path / 'results'),
+    rows = run_pipeline([case], FixturePredictor(), PipelineSettings(output_dir=tmp_path / 'results', max_templates=4),
                         affinity=affinity, template_search=FixtureTemplates())
     experimental, predicted = rows
     assert experimental['predictor'] == 'Experiment'
@@ -110,6 +110,34 @@ def test_each_predictor_gets_a_row_and_experiment_is_scored_once(structure_facto
         assert (case_dir / name / 'prodigy' / 'scores.json').exists()
     manifest = json.loads((tmp_path / 'results/run_manifest.json').read_text())
     assert manifest['predictors'] == ['AF3', 'Boltz-2']
+
+
+class NoTemplateSearch:
+    def exclude_receptor_entries(self, accessions):
+        raise AssertionError('No receptor lookup is needed without templates.')
+
+    def find(self, protein):
+        raise AssertionError('No template search is run without templates.')
+
+
+class RecordingPredictor(FixturePredictor):
+    def predict(self, case, output_dir):
+        self.fold_input = case.fold_input
+        return super().predict(case, output_dir)
+
+
+def test_default_runs_without_templates(structure_factory, tmp_path):
+    path = structure_factory('reference.cif', partner=True, ligand=True)
+    data = load_structure(path)
+    case = CaseSpec(path, 'A', tuple(data.ligands), ('B',), receptor_accessions=('P12345',))
+    predictor = RecordingPredictor()
+    assert PipelineSettings().max_templates == 0
+    run_pipeline([case], predictor, PipelineSettings(output_dir=tmp_path / 'results'),
+                 affinity=FixtureAffinity(), template_search=NoTemplateSearch())
+    proteins = [item['protein'] for item in predictor.fold_input['sequences'] if 'protein' in item]
+    assert proteins and all(protein['templates'] == [] for protein in proteins)
+    manifest = json.loads((tmp_path / 'results/run_manifest.json').read_text())
+    assert manifest['templates'].startswith('disabled') and manifest['excluded_template_ids'] == []
 
 
 def test_duplicate_predictor_names_rejected(structure_factory, tmp_path):

@@ -72,7 +72,8 @@ class AlphaFold3:
         input_path = output_dir / 'input.json'
         input_path.write_text(json.dumps(case.fold_input, indent=2), encoding='utf-8')
         ready_path = output_dir / 'input_with_msas.json'
-        self._run([sys.executable, '-m', 'gpcr_pipeline.af3_data', str(input_path), str(ready_path)],
+        self._run([sys.executable, '-m', 'gpcr_pipeline.af3_data', str(input_path), str(ready_path),
+                   *([] if self.settings.max_templates > 0 else ['--no-templates'])],
                   output_dir / 'msa.log')
         command = [sys.executable, '-m', 'gpcr_pipeline.af3_runner',
                    f'--runner-path={script}',

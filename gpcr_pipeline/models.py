@@ -68,7 +68,7 @@ class PipelineSettings:
     seeds: tuple[int, ...] = (1,)
     num_recycles: int = 10
     num_diffusion_samples: int = 2
-    max_templates: int = 4
+    max_templates: int = 0  # 0 = no templates (de novo-like prediction); >0 enables PDB template search.
     max_template_date: str | None = None
     excluded_template_ids: tuple[str, ...] = ()
     temperature_c: float = 25.0

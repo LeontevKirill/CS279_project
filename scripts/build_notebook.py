@@ -26,10 +26,10 @@ def build():
 
     cells.append(cell('markdown', 'pipeline-description', '''
         Select experimental structures from your PC. Each case produces an Experiment row, an AF3 row, and a Boltz-2 row.
-        Both predictors use MSAs and the same PDB templates. Every PDB entry containing the same receptor is excluded
-        from template search, including templates for G-protein and antibody chains. Receptor identity uses its
-        UniProt accession. Each predictor's own confidence score selects its prediction: AF3 `ranking_score`
-        and Boltz-2 `confidence_score`.
+        Both predictors use MSAs and, by default, no structural templates (`max_templates=0`), to approximate prediction
+        without known related structures. With templates enabled, every PDB entry containing the same receptor is
+        excluded from template search. Each predictor's own confidence score selects its prediction: AF3
+        `ranking_score` and Boltz-2 `confidence_score`.
 
         Protein RMSDs use backbone atoms (N, CA, C, O). Ligand RMSDs use observed heavy atoms matched by CCD atom name.
         G-protein and ligand placement use the receptor alignment without a second fit.
@@ -129,7 +129,7 @@ PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
             gpu_memory_fraction=0.95,
             boltz_msa_rows=1024,
             boltz_templates_per_chain=1,
-            max_templates=4,
+            max_templates=0,  # 0 = no templates; set e.g. 4 to enable PDB template search.
             max_template_date=None,
             excluded_template_ids=(),
             temperature_c=25.0,
@@ -138,7 +138,7 @@ PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
         )
         # Cases with the same receptor UniProt accession form one receptor batch. Its G-protein
         # interface comes from all G-protein-bound cases in the batch and is scored in every case.
-        # Every PDB entry containing the same receptor is excluded automatically.
+        # With templates enabled, every PDB entry containing the same receptor is excluded automatically.
         # The GPR84 draft uses UniProt accession Q9NQS5.
         # Add other benchmark PDB IDs to excluded_template_ids if needed.
         # Set max_template_date="YYYY-MM-DD" to add a template release cutoff.

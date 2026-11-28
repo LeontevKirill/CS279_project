@@ -58,7 +58,8 @@ def prepare_case(spec: CaseSpec, settings: PipelineSettings, template_search) ->
         protein = data.proteins[original]
         identifier = chain_identifier(len(sequences))
         protein_map[original] = identifier
-        templates, records = template_search.find(protein)
+        # No template search means no templates: AF3 gets an explicit empty list.
+        templates, records = template_search.find(protein) if template_search is not None else ([], [])
         audit.append({'query_chain': original, 'templates': records})
         modifications = [{'ptmType': name, 'ptmPosition': position}
                          for position, name in enumerate(protein.monomers, 1)
