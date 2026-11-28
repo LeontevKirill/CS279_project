@@ -91,8 +91,9 @@ def test_boltz_options_match_af3_sampling_and_msa_depth(tmp_path):
     assert pairs['--recycling_steps'] == '10' and pairs['--diffusion_samples'] == '2'
     assert pairs['--sampling_steps'] == '200'
     assert '--subsample_msa' in options and pairs['--num_subsampled_msa'] == '1024'
-    assert '--no_kernels' not in options
-    assert '--no_kernels' in Boltz2(tmp_path, settings).options(7.5)
+    assert '--no_kernels' in options  # L4 (8.9): chunked computation instead of generic kernels.
+    for capability, chunked in [(7.5, True), (8.0, False), (8.6, True), (9.0, False)]:
+        assert ('--no_kernels' in Boltz2(tmp_path, settings).options(capability)) == chunked
 
 
 def test_boltz_selection_without_outputs_is_an_error(tmp_path):

@@ -126,8 +126,12 @@ class Boltz2:
                    # Like AF3 (num_msa=1024): a new random subset of MSA rows on every trunk pass.
                    '--subsample_msa', '--num_subsampled_msa', str(settings.boltz_msa_rows),
                    '--output_format', 'mmcif']
-        if compute_capability < 8.0:
-            options.append('--no_kernels')  # cuEquivariance kernels need an Ampere or newer GPU.
+        # cuEquivariance kernels have optimized versions for A100 (8.0) and H100-class (9.0+) GPUs.
+        # Elsewhere (T4 7.5, L4 8.9) they fall back to a generic kernel, and kernels also turn off
+        # Boltz's own chunking of triangle attention; 8J19 then ran out of memory on an L4.
+        # --no_kernels restores Boltz's chunked computation: same results, lower peak memory, slower.
+        if not (compute_capability == 8.0 or compute_capability >= 9.0):
+            options.append('--no_kernels')
         return options
 
     def predict(self, case, output_dir: Path) -> Prediction:

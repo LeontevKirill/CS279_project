@@ -191,8 +191,13 @@ sequences, modified residues, ligand CCD codes, and templates.
   `--recycling_steps`), `num_diffusion_samples`, and 200 diffusion steps. Boltz
   uses its default step scale for Boltz-2 (1.5) and no steering potentials.
   Boltz runs one process per seed.
-- **GPU kernels:** cuEquivariance kernels are installed and used on Ampere or newer
-  GPUs; `--no_kernels` is passed on older GPUs such as the T4.
+- **GPU kernels and chunking:** cuEquivariance kernels are used only on GPUs with
+  optimized versions (compute capability 8.0, e.g. A100, or 9.0+, e.g. H100). On
+  other GPUs (T4, L4) they fall back to a generic kernel, and using kernels also
+  turns off Boltz's own chunking of triangle attention; 8J19 then ran out of memory
+  on a 24 GB L4. There the pipeline passes `--no_kernels`, so Boltz computes
+  triangle attention in row chunks (128 rows for inputs above 384 tokens). The
+  input and results are the same; peak memory is lower and prediction is slower.
 
 ## Prediction selection
 
