@@ -5,7 +5,8 @@
 #
 #   sbatch --array=3,7 farmshare/predict.sbatch ~/CS279_results/run_<timestamp>
 #
-# A task whose predictor already finished is skipped.
+# A task whose predictor already finished is skipped. A shorter --time lets Slurm start the
+# job sooner (backfill); one structure with one predictor normally takes well under an hour.
 #
 #SBATCH --job-name=cs279-predict
 #SBATCH --partition=gpu
@@ -13,7 +14,7 @@
 #SBATCH --gpus=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
-#SBATCH --time=06:00:00
+#SBATCH --time=02:00:00
 #SBATCH --output=logs/%x-%A_%a.out
 set -euo pipefail
 

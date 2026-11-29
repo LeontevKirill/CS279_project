@@ -9,7 +9,8 @@
 #
 # Environment variables: INPUT_DIR (default inputs/), RUN_DIR (default
 # ~/CS279_results/run_<UTC timestamp>), MAX_PARALLEL (default 4 predict jobs at once,
-# which also limits simultaneous queries to the shared ColabFold MSA server).
+# which also limits simultaneous queries to the shared ColabFold MSA server), PREDICT_TIME
+# (time limit per predict job, default 02:00:00; shorter limits start sooner).
 set -euo pipefail
 
 PROJECT_DIR="${PROJECT_DIR:-$HOME/CS279_project}"
@@ -17,6 +18,7 @@ DATA_DIR="${DATA_DIR:-/scratch/users/$USER/cs279}"
 INPUT_DIR="${INPUT_DIR:-$PROJECT_DIR/inputs}"
 RUN_DIR="${RUN_DIR:-$HOME/CS279_results/run_$(date -u +%Y%m%d_%H%M%S)}"
 MAX_PARALLEL="${MAX_PARALLEL:-4}"
+PREDICT_TIME="${PREDICT_TIME:-02:00:00}"
 
 source "$DATA_DIR/af3_env/bin/activate"
 cd "$PROJECT_DIR"
@@ -24,7 +26,7 @@ mkdir -p logs
 python scripts/run_pipeline.py prepare --inputs "$INPUT_DIR" --run-dir "$RUN_DIR" --data-dir "$DATA_DIR" "$@"
 COUNT=$(python -c "import json, sys; print(len(json.load(open(sys.argv[1]))['tasks']))" "$RUN_DIR/run_config.json")
 
-PREDICT=$(sbatch --parsable --array="0-$((COUNT - 1))%$MAX_PARALLEL" farmshare/predict.sbatch "$RUN_DIR")
+PREDICT=$(sbatch --parsable --time="$PREDICT_TIME" --array="0-$((COUNT - 1))%$MAX_PARALLEL" farmshare/predict.sbatch "$RUN_DIR")
 # afterany: analyze runs even if some predictions fail; it reports them.
 ANALYZE=$(sbatch --parsable --dependency="afterany:$PREDICT" farmshare/analyze.sbatch "$RUN_DIR")
 

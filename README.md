@@ -104,8 +104,9 @@ The steps it automates, for running by hand on FarmShare:
    `--max-templates`, `--boltz-model`, `--include-auxiliary`, `--cases-json`
    (explicit cases instead of the GPR84 draft); see
    `python scripts/run_pipeline.py prepare --help`. Each predict job may run up to
-   6 hours (`--time` in `farmshare/predict.sbatch`); check the partition limit with
-   `scontrol show partition gpu`.
+   2 hours (`PREDICT_TIME=03:00:00 bash farmshare/submit.sh` to change it); shorter
+   limits start sooner because Slurm can fit them into gaps. The GPU partition allows
+   up to 2 days.
 5. **Rerun failed tasks and the analysis** (from the project folder; the analysis
    log prints the exact `--array` list of missing tasks):
    ```text
