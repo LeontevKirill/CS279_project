@@ -27,10 +27,12 @@ def download(url: str, path: Path):
     return digest.hexdigest()
 
 
-def install(runtime_dir=Path('af3_runtime'), weights_dir=Path('af3_native_weights')):
+def install(runtime_dir=Path('af3_runtime'), weights_dir=Path('af3_native_weights'), require_gpu=True):
+    """Install the AF3 build and weights. require_gpu=False installs on a CPU node (e.g. FarmShare setup)."""
     if platform.system() != 'Linux' or sys.version_info[:2] != (3, 13):
         raise RuntimeError('The class AF3 wheel requires Linux and Python 3.13. Use a matching Colab runtime.')
-    subprocess.run(['nvidia-smi', '--query-gpu=name', '--format=csv,noheader'], check=True)
+    if require_gpu:
+        subprocess.run(['nvidia-smi', '--query-gpu=name', '--format=csv,noheader'], check=True)
     runtime_dir, weights_dir = Path(runtime_dir).resolve(), Path(weights_dir).resolve()
     runtime_dir.mkdir(parents=True, exist_ok=True)
     weights_dir.mkdir(parents=True, exist_ok=True)
