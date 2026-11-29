@@ -132,9 +132,13 @@ def command_run(args, prepare_args):
             raise SystemExit(f'FarmShare run failed (exit status {code}).')
         scp(args, [f'{args.user}@{HOST}:CS279_results/{zip_name(run_name, args.full)}'], str(destination))
     else:
-        command = (f'set -euo pipefail; mkdir -p {inputs}; tar -xf - -C {inputs}; '
+        data = tar_bytes(files)
+        # Read exactly len(data) bytes: Windows ssh may never signal end of input on a pipe.
+        command = (f'set -euo pipefail; echo "Connected to FarmShare; receiving {len(files)} structure(s)" 1>&2; '
+                   f'mkdir -p {inputs}; head -c {len(data)} | tar -xf - -C {inputs}; '
+                   f'echo "Structures received: $(ls {inputs} | tr "\\n" " ")" 1>&2; '
                    f'{submit_commands(args, run_name, prepare_args)}; {finish}; cat {results}')
-        save_stream(args, command, destination, tar_bytes(files))
+        save_stream(args, command, destination, data)
     report(destination)
 
 
