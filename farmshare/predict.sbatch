@@ -1,9 +1,11 @@
 #!/bin/bash
-# Predict one case per array task. Submitted by farmshare/submit.sh; to rerun cases by hand:
+# One array task = one structure with one predictor (AF3 and Boltz are separate jobs).
+# Submitted by farmshare/submit.sh; task numbers are listed by prepare and in run_config.json.
+# To rerun tasks by hand (the analyze log prints the exact command):
 #
 #   sbatch --array=3,7 farmshare/predict.sbatch ~/CS279_results/run_<timestamp>
 #
-# Finished predictors are skipped, so rerunning a case only repeats what failed.
+# A task whose predictor already finished is skipped.
 #
 #SBATCH --job-name=cs279-predict
 #SBATCH --partition=gpu

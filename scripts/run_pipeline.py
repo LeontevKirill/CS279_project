@@ -1,7 +1,8 @@
 """Run the GPCR prediction pipeline from the command line in three steps.
 
     prepare   draft and validate the cases, write <run>/run_config.json (no GPU)
-    predict   predict one case (--index, or SLURM_ARRAY_TASK_ID) with AF3 and/or Boltz
+    predict   run one task = one case with one predictor (--index, or SLURM_ARRAY_TASK_ID);
+              AF3 and Boltz are separate tasks and separate jobs
     analyze   define receptor-batch interfaces, score all finished cases, write one
               dataset.csv/json, copy structures to <run>/structures/, zip the run (no GPU)
 
@@ -22,7 +23,7 @@ import shutil
 import zipfile
 
 from gpcr_pipeline import CaseSpec, PipelineSettings, inspect_files
-from gpcr_pipeline.batch import analyze_run, load_config, predict_case, prepare_run
+from gpcr_pipeline.batch import analyze_run, predict_task, prepare_run
 from gpcr_pipeline.inputs import draft_gpr84_cases
 
 STRUCTURE_SUFFIXES = {'.cif', '.mmcif', '.pdb', '.ent'}
@@ -68,31 +69,29 @@ def command_prepare(args):
     if 'boltz' in args.predictors:
         predictors.append(PREDICTOR_NAMES[args.boltz_model])
     config = prepare_run(args.run_dir, cases, predictors, settings)
-    print(f'Prepared {len(config["cases"])} case(s) in {args.run_dir.resolve()}', flush=True)
+    print(f'Prepared {len(config["cases"])} case(s), {len(config["tasks"])} task(s) in {args.run_dir.resolve()}:')
+    for task in config['tasks']:
+        print(f'  task {task["task"]}: {task["case"]} with {task["predictor"]}', flush=True)
 
 
-def build_predictors(run_dir, data_dir):
-    config = load_config(run_dir)
-    settings = config['settings']
-    predictors = []
-    for name in config['predictors']:
+def predictor_factory(data_dir):
+    def make(name, settings):
         if name == 'AF3':
             from gpcr_pipeline.af3 import AlphaFold3
-            predictors.append(AlphaFold3(data_dir / 'af3_runtime', data_dir / 'af3_weights', settings))
-        else:
-            from gpcr_pipeline.boltz import Boltz
-            predictor = Boltz(data_dir / 'boltz_env', settings)
-            if predictor.name != name:
-                raise ValueError(f'{name} in run_config.json does not match boltz_model={settings.boltz_model}.')
-            predictors.append(predictor)
-    return predictors
+            return AlphaFold3(data_dir / 'af3_runtime', data_dir / 'af3_weights', settings)
+        from gpcr_pipeline.boltz import Boltz
+        predictor = Boltz(data_dir / 'boltz_env', settings)
+        if predictor.name != name:
+            raise ValueError(f'{name} in run_config.json does not match boltz_model={settings.boltz_model}.')
+        return predictor
+    return make
 
 
 def command_predict(args):
     index = args.index if args.index is not None else os.environ.get('SLURM_ARRAY_TASK_ID')
     if index is None:
         raise SystemExit('Give --index or run as a Slurm array task.')
-    predict_case(args.run_dir, int(index), build_predictors(args.run_dir, args.data_dir.resolve()))
+    predict_task(args.run_dir, int(index), predictor_factory(args.data_dir.resolve()))
 
 
 def write_results_zip(run_dir: Path) -> Path:
@@ -140,10 +139,10 @@ def parse_args():
                          help='Explicit cases instead of the GPR84 draft: a JSON list of CaseSpec fields.')
     prepare.set_defaults(handler=command_prepare)
 
-    predict = commands.add_parser('predict', help='Predict one case.')
+    predict = commands.add_parser('predict', help='Run one task (one case with one predictor).')
     predict.add_argument('--run-dir', type=Path, required=True)
     predict.add_argument('--data-dir', type=Path, required=True)
-    predict.add_argument('--index', type=int, default=None, help='Case index; default SLURM_ARRAY_TASK_ID.')
+    predict.add_argument('--index', type=int, default=None, help='Task number; default SLURM_ARRAY_TASK_ID.')
     predict.set_defaults(handler=command_predict)
 
     analyze = commands.add_parser('analyze', help='Score finished cases and write the dataset.')

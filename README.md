@@ -34,16 +34,17 @@ already running Colab session, restart the session before importing changed modu
 ## Run on FarmShare (command line)
 
 The same pipeline runs on Stanford's FarmShare cluster without the notebook, as
-Slurm jobs: **each structure is predicted in its own GPU job**, and **one analysis
-job** at the end builds a single table. FarmShare is for coursework and unsponsored
+Slurm jobs: **each structure is predicted by each predictor in its own GPU job**
+(AF3 and Boltz are separate jobs), and **one analysis job** at the end builds a
+single table. FarmShare is for coursework and unsponsored
 research and needs a full-service SUNet ID.
 
 `scripts/run_pipeline.py` has three steps:
 
 | Step | Where | What it does |
 | --- | --- | --- |
-| `prepare` | login node, seconds | Drafts and validates the cases, writes `<run>/run_config.json`. |
-| `predict --index i` | GPU job per case | Predicts case `i` with AF3 and Boltz; skips predictors that already finished. |
+| `prepare` | login node, seconds | Drafts and validates the cases, writes the case inputs and `<run>/run_config.json` with one numbered task per structure and predictor. |
+| `predict --index i` | GPU job per task | Runs task `i`: one structure with one predictor; skipped if that predictor already finished. |
 | `analyze` | CPU job, minutes | Defines the receptor-batch interfaces from all experimental structures, scores every finished case, writes `dataset.csv`/`dataset.json`, `run_manifest.json`, `structures/`, and a zip. |
 
 Predictions are independent of each other and of the interface definition, so they
@@ -96,7 +97,7 @@ The steps it automates, for running by hand on FarmShare:
    bash farmshare/submit.sh --predictors boltz --boltz-model boltz2   # options
    ```
    This prepares a run in `~/CS279_results/run_<timestamp>/`, submits one predict
-   job per structure (at most `MAX_PARALLEL=4` at once, which also limits load on
+   job per structure and predictor (at most `MAX_PARALLEL=4` at once, which also limits load on
    the shared ColabFold MSA server), and an analyze job that starts after all
    predict jobs end. Logs go to `~/CS279_project/logs/`. Prepare options:
    `--predictors af3 boltz`, `--seeds`, `--recycles`, `--samples`,
@@ -105,7 +106,8 @@ The steps it automates, for running by hand on FarmShare:
    `python scripts/run_pipeline.py prepare --help`. Each predict job may run up to
    6 hours (`--time` in `farmshare/predict.sbatch`); check the partition limit with
    `scontrol show partition gpu`.
-5. **Rerun failed cases and the analysis** (from the project folder):
+5. **Rerun failed tasks and the analysis** (from the project folder; the analysis
+   log prints the exact `--array` list of missing tasks):
    ```text
    sbatch --array=3,7 farmshare/predict.sbatch ~/CS279_results/run_<timestamp>
    sbatch farmshare/analyze.sbatch ~/CS279_results/run_<timestamp>

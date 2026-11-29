@@ -1,8 +1,10 @@
 """Batch runs for clusters: prepare once, predict each case as its own job, analyze at the end.
 
+Each task is one case with one predictor, so AF3 and Boltz run as separate jobs.
+
 Run folder layout:
 
-    run_config.json            settings, predictors, cases, template exclusions (from prepare)
+    run_config.json            settings, predictors, cases, tasks, template exclusions (from prepare)
     cases/<case>/              experimental copy, input_audit.json, one folder per predictor
     receptor_interfaces/       G-protein interface per receptor batch (from analyze)
     dataset.csv, dataset.json  one table for all analyzed cases (from analyze)
@@ -11,7 +13,7 @@ Run folder layout:
 
 Predictions are independent of each other and of the interface definition, so they can
 run in any order and in parallel. The interface is defined in analyze from all
-experimental structures of the batch. Rerunning predict skips predictors that already
+experimental structures of the batch. Rerunning a task skips a predictor that already
 finished; rerunning analyze rebuilds the table from the saved predictions.
 """
 
@@ -79,11 +81,20 @@ def prepare_run(run_dir: Path, cases, predictor_names, settings: PipelineSetting
     duplicates = sorted({name for name in names if names.count(name) > 1})
     if duplicates:
         raise ValueError(f'Duplicate case IDs {duplicates}. Set distinct case_id values for different selections.')
-    _, excluded = template_exclusions(settings, references, receptor_accessions, template_search)
+    search, excluded = template_exclusions(settings, references, receptor_accessions, template_search)
     run_dir.mkdir(parents=True, exist_ok=True)
+    # Case folders and inputs are written once here, so parallel predictor jobs never write the same files.
+    for spec in cases:
+        case = prepare_case(spec, settings, search)
+        case_dir = run_dir / 'cases' / case.job_name
+        case_dir.mkdir(parents=True, exist_ok=True)
+        write_case_inputs(case, case_dir)
+    tasks = [{'task': index * len(predictor_names) + position, 'case_index': index, 'case': name,
+              'predictor': predictor}
+             for index, name in enumerate(names) for position, predictor in enumerate(predictor_names)]
     config = {'created': datetime.now(timezone.utc).isoformat(), 'predictors': list(predictor_names),
               'settings': asdict(settings), 'excluded_template_ids': sorted(excluded),
-              'cases': [asdict(case) for case in cases], 'case_ids': names}
+              'cases': [asdict(case) for case in cases], 'case_ids': names, 'tasks': tasks}
     write_json(run_dir / CONFIG, config)
     return config
 
@@ -92,33 +103,36 @@ def _finished(predictor_dir: Path) -> bool:
     return (predictor_dir / 'selected' / 'model.cif').exists()
 
 
-def predict_case(run_dir: Path, index: int, predictors) -> None:
-    """Predict one case with every predictor that has not finished yet."""
+def predict_task(run_dir: Path, task: int, make_predictor) -> None:
+    """Run one task: one case with one predictor. Each task is its own GPU job.
+
+    `make_predictor(name, settings)` builds the predictor named in the task. A predictor
+    that already finished for this case is skipped.
+    """
     run_dir = Path(run_dir).resolve()
     config = load_config(run_dir)
-    settings, cases = config['settings'], config['cases']
-    if not 0 <= index < len(cases):
-        raise IndexError(f'Case index {index} is outside 0..{len(cases) - 1}.')
+    settings, cases, tasks = config['settings'], config['cases'], config['tasks']
+    if not 0 <= task < len(tasks):
+        raise IndexError(f'Task {task} is outside 0..{len(tasks) - 1}.')
+    entry = tasks[task]
+    spec = cases[entry['case_index']]
+    case_dir = run_dir / 'cases' / entry['case']
+    predictor_dir = case_dir / entry['predictor']
+    print(f'Task {task}: {entry["case"]} with {entry["predictor"]} ({spec.structure})', flush=True)
+    if _finished(predictor_dir):
+        print(f'{entry["predictor"]}: already finished, skipped.', flush=True)
+        return
     search = None
     if settings.max_templates > 0:
         search = PdbTemplateSearch(settings.cache_dir / 'templates', set(config['excluded_template_ids']),
                                    settings.max_templates, settings.max_template_date)
-    case = prepare_case(cases[index], settings, search)
-    case_dir = run_dir / 'cases' / case.job_name
-    case_dir.mkdir(parents=True, exist_ok=True)
-    write_case_inputs(case, case_dir)
-    print(f'Case {index}: {case.job_name} ({cases[index].structure})', flush=True)
-    for predictor in predictors:
-        predictor_dir = case_dir / predictor.name
-        if _finished(predictor_dir):
-            print(f'{predictor.name}: already finished, skipped.', flush=True)
-            continue
-        if predictor_dir.exists():
-            # Keep an earlier failed attempt for its logs instead of deleting it.
-            stamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
-            predictor_dir.rename(case_dir / f'{predictor.name}.failed_{stamp}')
-        predictor.predict(case, predictor_dir)
-        print(f'{predictor.name}: finished.', flush=True)
+    case = prepare_case(spec, settings, search)
+    if predictor_dir.exists():
+        # Keep an earlier failed attempt for its logs instead of deleting it.
+        stamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
+        predictor_dir.rename(case_dir / f'{entry["predictor"]}.failed_{stamp}')
+    make_predictor(entry['predictor'], settings).predict(case, predictor_dir)
+    print(f'{entry["predictor"]}: finished.', flush=True)
 
 
 def collect_structures(run_dir: Path, case_ids, predictor_names) -> Path:
@@ -150,7 +164,9 @@ def analyze_run(run_dir: Path, affinity=None) -> dict:
         case_dir = run_dir / 'cases' / case_id
         missing = [name for name in names if not _finished(case_dir / name)]
         if missing:
-            incomplete.append({'case': case_id, 'structure': str(spec.structure), 'missing_predictors': missing})
+            missing_tasks = [t['task'] for t in config['tasks'] if t['case'] == case_id and t['predictor'] in missing]
+            incomplete.append({'case': case_id, 'structure': str(spec.structure), 'missing_predictors': missing,
+                               'tasks': missing_tasks})
             continue
         try:
             case = prepare_case(spec, settings, None)  # Chain mapping only; templates do not affect scoring.
@@ -171,7 +187,11 @@ def analyze_run(run_dir: Path, affinity=None) -> dict:
     print(f'Analyzed {summary["analyzed"]} of {summary["cases"]} cases; '
           f'{summary["incomplete"]} incomplete, {summary["failed"]} failed (see run_manifest.json).', flush=True)
     for item in incomplete:
-        print(f'  incomplete: {item["case"]} missing {", ".join(item["missing_predictors"])}', flush=True)
+        print(f'  incomplete: {item["case"]} missing {", ".join(item["missing_predictors"])} '
+              f'(tasks {",".join(map(str, item["tasks"]))})', flush=True)
+    if incomplete:
+        tasks = ','.join(str(t) for item in incomplete for t in item['tasks'])
+        print(f'  rerun with: sbatch --array={tasks} farmshare/predict.sbatch {run_dir}', flush=True)
     for item in failed:
         print(f'  failed: {item["case"]}: {item["type"]}: {item["message"]}', flush=True)
     return summary

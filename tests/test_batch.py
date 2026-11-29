@@ -2,7 +2,7 @@
 
 import json
 
-from gpcr_pipeline.batch import analyze_run, predict_case, prepare_run
+from gpcr_pipeline.batch import analyze_run, predict_task, prepare_run
 from gpcr_pipeline.models import CaseSpec, PipelineSettings, Prediction
 from gpcr_pipeline.structures import load_structure
 
@@ -51,11 +51,16 @@ def test_batch_run_predicts_cases_separately_and_analyzes_together(structure_fac
     cases = _cases(structure_factory, tmp_path)
     config = prepare_run(run_dir, cases, ['AF3', 'Boltz-1'], PipelineSettings(cache_dir=tmp_path / 'cache'))
     assert config['case_ids'] == ['first', 'second']
+    assert [(t['task'], t['case'], t['predictor']) for t in config['tasks']] == [
+        (0, 'first', 'AF3'), (1, 'first', 'Boltz-1'), (2, 'second', 'AF3'), (3, 'second', 'Boltz-1')]
+    assert (run_dir / 'cases' / 'second' / 'input_audit.json').exists()  # Written by prepare.
 
-    predictors = [CopyPredictor('AF3'), CopyPredictor('Boltz-1')]
-    predict_case(run_dir, 0, predictors)
-    predict_case(run_dir, 0, predictors)  # Finished predictors are skipped.
-    assert [p.calls for p in predictors] == [1, 1]
+    predictors = {'AF3': CopyPredictor('AF3'), 'Boltz-1': CopyPredictor('Boltz-1')}
+    make = lambda name, settings: predictors[name]
+    predict_task(run_dir, 0, make)
+    predict_task(run_dir, 1, make)
+    predict_task(run_dir, 0, make)  # A finished predictor is skipped.
+    assert [p.calls for p in predictors.values()] == [1, 1]
 
     # Case 1 has no predictions yet: it is reported, the rest is analyzed.
     summary = analyze_run(run_dir, affinity=FixtureAffinity())
@@ -64,7 +69,11 @@ def test_batch_run_predicts_cases_separately_and_analyzes_together(structure_fac
     assert [row['predictor'] for row in rows] == ['Experiment', 'AF3', 'Boltz-1']
     assert (run_dir / 'structures' / 'first_AF3.cif').exists()
 
-    predict_case(run_dir, 1, predictors)
+    predict_task(run_dir, 2, make)
+    summary = analyze_run(run_dir, affinity=FixtureAffinity())
+    manifest = json.loads((run_dir / 'run_manifest.json').read_text())
+    assert manifest['incomplete_cases'][0]['tasks'] == [3]  # Only Boltz-1 of case 'second' is missing.
+    predict_task(run_dir, 3, make)
     summary = analyze_run(run_dir, affinity=FixtureAffinity())
     assert summary['analyzed'] == 2 and summary['incomplete'] == 0
     manifest = json.loads((run_dir / 'run_manifest.json').read_text())

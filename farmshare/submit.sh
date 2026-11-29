@@ -1,5 +1,6 @@
 #!/bin/bash
-# Prepare a run and submit it: one predict job per structure, then one analyze job.
+# Prepare a run and submit it: one predict job per structure and predictor (AF3 and Boltz
+# are separate jobs), then one analyze job.
 # Run on a FarmShare login node from the project folder. Extra arguments go to
 # `run_pipeline.py prepare`, for example:
 #
@@ -21,22 +22,21 @@ source "$DATA_DIR/af3_env/bin/activate"
 cd "$PROJECT_DIR"
 mkdir -p logs
 python scripts/run_pipeline.py prepare --inputs "$INPUT_DIR" --run-dir "$RUN_DIR" --data-dir "$DATA_DIR" "$@"
-COUNT=$(python -c "import json, sys; print(len(json.load(open(sys.argv[1]))['cases']))" "$RUN_DIR/run_config.json")
+COUNT=$(python -c "import json, sys; print(len(json.load(open(sys.argv[1]))['tasks']))" "$RUN_DIR/run_config.json")
 
 PREDICT=$(sbatch --parsable --array="0-$((COUNT - 1))%$MAX_PARALLEL" farmshare/predict.sbatch "$RUN_DIR")
 # afterany: analyze runs even if some predictions fail; it reports them.
 ANALYZE=$(sbatch --parsable --dependency="afterany:$PREDICT" farmshare/analyze.sbatch "$RUN_DIR")
 
 echo "Run folder:      $RUN_DIR"
-echo "Predict jobs:    $PREDICT (array 0-$((COUNT - 1)), at most $MAX_PARALLEL at once)"
+echo "Predict jobs:    $PREDICT (array 0-$((COUNT - 1)): one per structure and predictor, at most $MAX_PARALLEL at once)"
 echo "Analyze job:     $ANALYZE (starts after all predict jobs end)"
 echo "Status:          squeue -u $USER"
 echo "Logs:            $PROJECT_DIR/logs/"
 
 # WAIT=1 (used by scripts/farmshare.py from your PC): stay until the analyze job ends.
 if [ "${WAIT:-0}" = 1 ]; then
-    PREDICTORS=$(python -c "import json, sys; print(len(json.load(open(sys.argv[1]))['predictors']))" "$RUN_DIR/run_config.json")
-    TOTAL=$((COUNT * PREDICTORS))
+    TOTAL=$COUNT
     while squeue -h -j "$ANALYZE" 2>/dev/null | grep -q .; do
         DONE=$(find "$RUN_DIR/cases" -path '*/selected/model.cif' 2>/dev/null | wc -l)
         echo "$(date +%H:%M:%S)  predictions finished: $DONE of $TOTAL; jobs queued or running: $(squeue -h -u "$USER" | wc -l)"
