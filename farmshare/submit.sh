@@ -10,7 +10,7 @@
 # Environment variables: INPUT_DIR (default inputs/), RUN_DIR (default
 # ~/CS279_results/run_<UTC timestamp>), MAX_PARALLEL (default 4 predict jobs at once,
 # which also limits simultaneous queries to the shared ColabFold MSA server), PREDICT_TIME
-# (time limit per predict job, default 02:00:00; shorter limits start sooner).
+# (time limit per predict job, default 01:00:00; shorter limits start sooner).
 set -euo pipefail
 
 PROJECT_DIR="${PROJECT_DIR:-$HOME/CS279_project}"
@@ -18,7 +18,7 @@ DATA_DIR="${DATA_DIR:-/scratch/users/$USER/cs279}"
 INPUT_DIR="${INPUT_DIR:-$PROJECT_DIR/inputs}"
 RUN_DIR="${RUN_DIR:-$HOME/CS279_results/run_$(date -u +%Y%m%d_%H%M%S)}"
 MAX_PARALLEL="${MAX_PARALLEL:-4}"
-PREDICT_TIME="${PREDICT_TIME:-02:00:00}"
+PREDICT_TIME="${PREDICT_TIME:-01:00:00}"
 
 source "$DATA_DIR/af3_env/bin/activate"
 cd "$PROJECT_DIR"
