@@ -31,6 +31,51 @@ The code remains in normal Python modules under `gpcr_pipeline/`. The notebook
 provides file upload, settings, and execution. After pulling changes into an
 already running Colab session, restart the session before importing changed modules.
 
+## Run on FarmShare (command line)
+
+The same pipeline runs on Stanford's FarmShare cluster without the notebook.
+`scripts/run_pipeline.py` drafts the cases, runs AF3 and Boltz, and writes the
+dataset; `farmshare/*.sbatch` are Slurm job scripts. FarmShare is for coursework
+and unsponsored research and needs a full-service SUNet ID.
+
+1. **Log in** (SUNet password and Duo), or open a shell in FarmShare OnDemand:
+   ```text
+   ssh sunetid@login.farmshare.stanford.edu
+   git clone https://github.com/LeontevKirill/CS279_project.git ~/CS279_project
+   ```
+2. **One-time setup** (about an hour; environments, weights, and caches go to
+   `/scratch/users/$USER/cs279`):
+   ```text
+   cd ~/CS279_project && sbatch farmshare/setup.sbatch
+   squeue -u $USER                # job status
+   tail -f cs279-setup-<jobid>.out
+   ```
+   Scratch files not modified for 90 days are purged; rerun the setup job if that happens.
+3. **Copy input structures** from your PC (PowerShell, macOS, or Linux terminal):
+   ```text
+   scp 8J19.cif 9WIJ.cif sunetid@login.farmshare.stanford.edu:~/CS279_project/inputs/
+   ```
+4. **Run** (all cases of one run share one job, so the receptor-batch interface is
+   defined from all of them):
+   ```text
+   cd ~/CS279_project && git pull
+   sbatch farmshare/run.sbatch
+   sbatch farmshare/run.sbatch --predictors boltz --boltz-model boltz2   # options
+   ```
+   Options: `--predictors af3 boltz`, `--seeds`, `--recycles`, `--samples`,
+   `--max-templates`, `--boltz-model`, `--include-auxiliary`, `--output`, and
+   `--cases-json` (explicit cases instead of the GPR84 draft). See
+   `python scripts/run_pipeline.py --help`. Check the GPU partition's time limit
+   with `scontrol show partition gpu` and adjust `--time` in `farmshare/run.sbatch`.
+5. **Get the results back.** Each run writes `~/CS279_results/run_<timestamp>/`
+   with `dataset.csv`, `dataset.json`, `run_manifest.json`, the per-case folders,
+   and `structures/` (each predictor's selected model and the experimental file per
+   case), plus `run_<timestamp>.zip`:
+   ```text
+   scp sunetid@login.farmshare.stanford.edu:~/CS279_results/run_<timestamp>.zip .
+   ```
+   The OnDemand Files app can also download it.
+
 ## GPU memory
 
 Three settings bound AF3 memory use. They use AF3's native sharding, chunking,
