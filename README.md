@@ -52,6 +52,27 @@ lists incomplete and failed cases in `run_manifest.json` and its log. Analysis c
 be rerun at any time, for example after resubmitting failed cases, without
 repeating predictions.
 
+**From your PC in one command** (after the one-time setup in steps 1-2):
+
+```text
+python scripts/farmshare.py run 8J19.cif 9WIJ.cif --user sunetid
+python scripts/farmshare.py run inputs/*.cif --user sunetid --boltz-model boltz2
+```
+
+This uploads the structures, submits the jobs (step 4), waits until the analysis
+finishes while printing progress, and downloads `results/<run>_results.zip` with
+`dataset.csv`, `dataset.json`, `run_manifest.json`, and `structures/` (each
+predictor's selected model and the experimental file per case). It uses one SSH
+connection, so you sign in once (SUNet password and Duo); keep the window open.
+Unknown options are passed to `prepare`. `--full` downloads the full archive with
+all model outputs instead. If the connection drops, the jobs keep running and
+`python scripts/farmshare.py fetch <run name> --user sunetid` waits and downloads
+later. If sign-in prompts misbehave in your terminal, add `--scp` (three
+connections, three sign-ins). It needs only Python and the OpenSSH client, which is
+built into Windows 10/11, macOS, and Linux.
+
+The steps it automates, for running by hand on FarmShare:
+
 1. **Log in** (SUNet password and Duo), or open a shell in FarmShare OnDemand:
    ```text
    ssh sunetid@login.farmshare.stanford.edu
@@ -92,7 +113,8 @@ repeating predictions.
 6. **Get the results back.** The run folder holds `dataset.csv`, `dataset.json`,
    `run_manifest.json`, `structures/` (`<case>_<predictor>.cif` and
    `<case>_experimental.cif`), and `cases/` with all predictor outputs and audits;
-   `run_<timestamp>.zip` next to it holds everything:
+   `run_<timestamp>_results.zip` (dataset and structures) and `run_<timestamp>.zip`
+   (everything) are next to it:
    ```text
    scp sunetid@login.farmshare.stanford.edu:~/CS279_results/run_<timestamp>.zip .
    ```

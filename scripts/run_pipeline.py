@@ -19,6 +19,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import zipfile
 
 from gpcr_pipeline import CaseSpec, PipelineSettings, inspect_files
 from gpcr_pipeline.batch import analyze_run, load_config, predict_case, prepare_run
@@ -94,13 +95,27 @@ def command_predict(args):
     predict_case(args.run_dir, int(index), build_predictors(args.run_dir, args.data_dir.resolve()))
 
 
+def write_results_zip(run_dir: Path) -> Path:
+    """Compact zip: dataset, manifest, and the selected and experimental structures."""
+    archive = run_dir.with_name(f'{run_dir.name}_results.zip')
+    with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as handle:
+        for name in ('dataset.csv', 'dataset.json', 'run_manifest.json'):
+            if (run_dir / name).exists():
+                handle.write(run_dir / name, f'{run_dir.name}/{name}')
+        for path in sorted((run_dir / 'structures').glob('*')):
+            handle.write(path, f'{run_dir.name}/structures/{path.name}')
+    return archive
+
+
 def command_analyze(args):
     run_dir = args.run_dir.resolve()
     analyze_run(run_dir)
+    results = write_results_zip(run_dir)
     archive = shutil.make_archive(str(run_dir), 'zip', root_dir=run_dir.parent, base_dir=run_dir.name)
     print('Dataset:', run_dir / 'dataset.csv')
     print('Predicted structures:', run_dir / 'structures')
-    print('Results archive:', archive)
+    print('Results zip (dataset and structures):', results)
+    print('Full archive (all outputs):', archive)
 
 
 def parse_args():

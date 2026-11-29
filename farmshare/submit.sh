@@ -32,3 +32,15 @@ echo "Predict jobs:    $PREDICT (array 0-$((COUNT - 1)), at most $MAX_PARALLEL a
 echo "Analyze job:     $ANALYZE (starts after all predict jobs end)"
 echo "Status:          squeue -u $USER"
 echo "Logs:            $PROJECT_DIR/logs/"
+
+# WAIT=1 (used by scripts/farmshare.py from your PC): stay until the analyze job ends.
+if [ "${WAIT:-0}" = 1 ]; then
+    PREDICTORS=$(python -c "import json, sys; print(len(json.load(open(sys.argv[1]))['predictors']))" "$RUN_DIR/run_config.json")
+    TOTAL=$((COUNT * PREDICTORS))
+    while squeue -h -j "$ANALYZE" 2>/dev/null | grep -q .; do
+        DONE=$(find "$RUN_DIR/cases" -path '*/selected/model.cif' 2>/dev/null | wc -l)
+        echo "$(date +%H:%M:%S)  predictions finished: $DONE of $TOTAL; jobs queued or running: $(squeue -h -u "$USER" | wc -l)"
+        sleep 120
+    done
+    echo "Analyze job finished: $(sacct -n -X -j "$ANALYZE" -o State 2>/dev/null | head -1 | tr -d ' ')"
+fi
