@@ -38,4 +38,14 @@ cd "$PROJECT_DIR"
 python -m pip install -e ".[affinity]"
 python -c "from gpcr_pipeline.setup_af3 import install; install('$DATA_DIR/af3_runtime', '$DATA_DIR/af3_weights', require_gpu=False)"
 python -c "from gpcr_pipeline import setup_boltz; setup_boltz.install('$DATA_DIR/boltz_env')"
+# Boltz-1 and Boltz-2 weights and CCD data, into the cache the prediction jobs use
+# (cache_dir/boltz), so prediction jobs never download them.
+"$DATA_DIR/boltz_env/bin/python" -c "
+from pathlib import Path
+from boltz.main import download_boltz1, download_boltz2
+cache = Path('$DATA_DIR/cache/boltz')
+cache.mkdir(parents=True, exist_ok=True)
+download_boltz1(cache)
+download_boltz2(cache)
+"
 echo "Setup finished in $DATA_DIR"
