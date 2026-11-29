@@ -1,0 +1,34 @@
+#!/bin/bash
+# Prepare a run and submit it: one predict job per structure, then one analyze job.
+# Run on a FarmShare login node from the project folder. Extra arguments go to
+# `run_pipeline.py prepare`, for example:
+#
+#   bash farmshare/submit.sh
+#   bash farmshare/submit.sh --predictors boltz --boltz-model boltz2
+#
+# Environment variables: INPUT_DIR (default inputs/), RUN_DIR (default
+# ~/CS279_results/run_<UTC timestamp>), MAX_PARALLEL (default 4 predict jobs at once,
+# which also limits simultaneous queries to the shared ColabFold MSA server).
+set -euo pipefail
+
+PROJECT_DIR="${PROJECT_DIR:-$HOME/CS279_project}"
+DATA_DIR="${DATA_DIR:-/scratch/users/$USER/cs279}"
+INPUT_DIR="${INPUT_DIR:-$PROJECT_DIR/inputs}"
+RUN_DIR="${RUN_DIR:-$HOME/CS279_results/run_$(date -u +%Y%m%d_%H%M%S)}"
+MAX_PARALLEL="${MAX_PARALLEL:-4}"
+
+source "$DATA_DIR/af3_env/bin/activate"
+cd "$PROJECT_DIR"
+mkdir -p logs
+python scripts/run_pipeline.py prepare --inputs "$INPUT_DIR" --run-dir "$RUN_DIR" --data-dir "$DATA_DIR" "$@"
+COUNT=$(python -c "import json, sys; print(len(json.load(open(sys.argv[1]))['cases']))" "$RUN_DIR/run_config.json")
+
+PREDICT=$(sbatch --parsable --array="0-$((COUNT - 1))%$MAX_PARALLEL" farmshare/predict.sbatch "$RUN_DIR")
+# afterany: analyze runs even if some predictions fail; it reports them.
+ANALYZE=$(sbatch --parsable --dependency="afterany:$PREDICT" farmshare/analyze.sbatch "$RUN_DIR")
+
+echo "Run folder:      $RUN_DIR"
+echo "Predict jobs:    $PREDICT (array 0-$((COUNT - 1)), at most $MAX_PARALLEL at once)"
+echo "Analyze job:     $ANALYZE (starts after all predict jobs end)"
+echo "Status:          squeue -u $USER"
+echo "Logs:            $PROJECT_DIR/logs/"

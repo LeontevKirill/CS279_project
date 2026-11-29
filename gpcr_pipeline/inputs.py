@@ -45,6 +45,12 @@ def chain_identifier(index):
     return result
 
 
+def case_job_name(spec: CaseSpec, data) -> str:
+    """Case identifier used for folders and dataset rows: case_id, or entry ID plus file hash."""
+    name = spec.case_id or f'{data.entry_id}_{hashlib.sha256(data.path.read_bytes()).hexdigest()[:8]}'
+    return re.sub(r'[^a-z0-9_]', '_', name.lower())
+
+
 def prepare_case(spec: CaseSpec, settings: PipelineSettings, template_search) -> PreparedCase:
     data = load_structure(spec.structure)
     protein_ids = (spec.receptor_chain, *spec.gprotein_chains, *spec.auxiliary_chains)
@@ -76,8 +82,7 @@ def prepare_case(spec: CaseSpec, settings: PipelineSettings, template_search) ->
         identifier = chain_identifier(len(sequences))
         ligand_map[original] = identifier
         sequences.append({'ligand': {'id': identifier, 'ccdCodes': [ligand.ccd]}})
-    name = spec.case_id or f'{data.entry_id}_{hashlib.sha256(data.path.read_bytes()).hexdigest()[:8]}'
-    name = re.sub(r'[^a-z0-9_]', '_', name.lower())
+    name = case_job_name(spec, data)
     fold_input = {'name': name, 'sequences': sequences, 'modelSeeds': list(settings.seeds),
                   'dialect': 'alphafold3', 'version': 3}
     return PreparedCase(spec, data, name, fold_input, protein_map, ligand_map, audit)
