@@ -22,9 +22,13 @@ mkdir -p "$DATA_DIR"
 export UV_CACHE_DIR="$DATA_DIR/uv-cache"
 export UV_PYTHON_INSTALL_DIR="$DATA_DIR/uv-python"
 export PIP_CACHE_DIR="$DATA_DIR/pip-cache"
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$DATA_DIR/uv-tool/bin:$PATH"
 
-command -v uv >/dev/null || python3 -m pip install --user uv
+# The system Python refuses user-wide pip installs (PEP 668); install uv in its own venv.
+if ! command -v uv >/dev/null; then
+    python3 -m venv "$DATA_DIR/uv-tool"
+    "$DATA_DIR/uv-tool/bin/pip" install -q uv
+fi
 
 if [ ! -x "$DATA_DIR/af3_env/bin/python" ]; then
     uv venv --seed --python 3.13 "$DATA_DIR/af3_env"
