@@ -135,6 +135,23 @@ def predict_task(run_dir: Path, task: int, make_predictor) -> None:
     print(f'{entry["predictor"]}: finished.', flush=True)
 
 
+def finalize_task(run_dir: Path, task: int, make_predictor) -> None:
+    """Finish a Boltz task whose predictions exist but were never selected (no GPU, seconds)."""
+    run_dir = Path(run_dir).resolve()
+    config = load_config(run_dir)
+    entry = config['tasks'][task]
+    predictor_dir = run_dir / 'cases' / entry['case'] / entry['predictor']
+    if _finished(predictor_dir):
+        print(f'Task {task} ({entry["predictor"]}) is already finished.', flush=True)
+        return
+    predictor = make_predictor(entry['predictor'], config['settings'])
+    if not hasattr(predictor, 'finalize'):
+        raise ValueError(f'{entry["predictor"]} has no recovery step; rerun the task instead.')
+    selected = predictor.finalize(predictor_dir, entry['case'])
+    print(f'Task {task}: {entry["case"]} with {entry["predictor"]} recovered '
+          f'(seed {selected.seed}, sample {selected.sample}, score {selected.ranking_score:.4f}).', flush=True)
+
+
 def collect_structures(run_dir: Path, case_ids, predictor_names) -> Path:
     destination = Path(run_dir) / 'structures'
     destination.mkdir(exist_ok=True)

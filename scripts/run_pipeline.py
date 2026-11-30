@@ -23,7 +23,7 @@ import shutil
 import zipfile
 
 from gpcr_pipeline import CaseSpec, PipelineSettings, inspect_files
-from gpcr_pipeline.batch import analyze_run, predict_task, prepare_run
+from gpcr_pipeline.batch import analyze_run, finalize_task, predict_task, prepare_run
 from gpcr_pipeline.inputs import draft_gpr84_cases
 
 STRUCTURE_SUFFIXES = {'.cif', '.mmcif', '.pdb', '.ent'}
@@ -106,6 +106,10 @@ def write_results_zip(run_dir: Path) -> Path:
     return archive
 
 
+def command_finalize(args):
+    finalize_task(args.run_dir, args.index, predictor_factory(args.data_dir.resolve()))
+
+
 def command_analyze(args):
     run_dir = args.run_dir.resolve()
     analyze_run(run_dir)
@@ -144,6 +148,13 @@ def parse_args():
     predict.add_argument('--data-dir', type=Path, required=True)
     predict.add_argument('--index', type=int, default=None, help='Task number; default SLURM_ARRAY_TASK_ID.')
     predict.set_defaults(handler=command_predict)
+
+    finalize = commands.add_parser('finalize', help='Recover a Boltz task whose predictions finished but '
+                                   'were not selected (no GPU; run on the login node).')
+    finalize.add_argument('--run-dir', type=Path, required=True)
+    finalize.add_argument('--data-dir', type=Path, required=True)
+    finalize.add_argument('--index', type=int, required=True, help='Task number.')
+    finalize.set_defaults(handler=command_finalize)
 
     analyze = commands.add_parser('analyze', help='Score finished cases and write the dataset.')
     analyze.add_argument('--run-dir', type=Path, required=True)

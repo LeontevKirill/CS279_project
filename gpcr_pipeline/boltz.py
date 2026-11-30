@@ -167,9 +167,18 @@ class Boltz:
             seed_dirs[seed] = seed_dir
             if msa_paths is None:
                 msa_paths = reuse_msas(seed_dir, case.fold_input)
-        selected = select_boltz_prediction(seed_dirs, case.job_name)
+        return self.finalize(output_dir, case.job_name)
+
+    def finalize(self, output_dir: Path, job_name: str) -> Prediction:
+        """Select the best finished sample and copy it to selected/. Needs no GPU.
+
+        Also recovers a run whose Boltz predictions finished but whose selection step did not.
+        """
+        output_dir = Path(output_dir).resolve()
+        seed_dirs = {seed: output_dir / f'seed-{seed}' for seed in self.settings.seeds}
+        selected = select_boltz_prediction(seed_dirs, job_name)
         selected_dir = output_dir / 'selected'
-        selected_dir.mkdir()
+        selected_dir.mkdir(exist_ok=True)
         destination = selected_dir / 'model.cif'
         shutil.copy2(selected.structure, destination)
         (selected_dir / 'summary_confidences.json').write_text(json.dumps(selected.summary, indent=2))
