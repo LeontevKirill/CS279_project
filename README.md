@@ -354,7 +354,8 @@ positions in both structures, not author residue numbers or an alignment of
 coordinates. Unresolved experimental atoms have no comparison coordinate and
 are omitted. A missing predicted counterpart is an error. The chosen alternate
 conformer is the residue conformer with the largest summed occupancy; shared
-atoms are retained. Hydrogens, deuterium, and zero-occupancy atoms are excluded.
+atoms are retained. Hydrogens, deuterium, zero-occupancy atoms, and the C-terminal
+OXT oxygen (written or omitted by file convention) are excluded.
 
 Ligands match by the assigned chain and CCD atom name. These are atom-name RMSDs;
 chemically equivalent atom permutations are not minimized. Ligand placement is

@@ -51,6 +51,8 @@ def protein_atom_pairs(reference, predicted, atom_names=None):
         for name in names:
             if name not in reference_atoms:
                 continue  # Unresolved experimental atoms have no reference coordinate.
+            if name == 'OXT':
+                continue  # C-terminal extra oxygen: present or absent by file-writing convention.
             if name not in predicted_atoms:
                 raise ValueError(f'Prediction is missing reference atom {predicted.chain_id}:{position}:{name}')
             if reference_atoms[name].element != predicted_atoms[name].element:
