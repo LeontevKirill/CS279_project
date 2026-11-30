@@ -22,9 +22,9 @@ from pathlib import Path
 import shutil
 import zipfile
 
-from gpcr_pipeline import CaseSpec, PipelineSettings, inspect_files
+from gpcr_pipeline import CaseSpec, PipelineSettings
 from gpcr_pipeline.batch import analyze_run, finalize_task, predict_task, prepare_run
-from gpcr_pipeline.inputs import draft_gpr84_cases
+from gpcr_pipeline.drafting import draft_cases, print_draft
 
 STRUCTURE_SUFFIXES = {'.cif', '.mmcif', '.pdb', '.ent'}
 PREDICTOR_NAMES = {'af3': 'AF3', 'boltz1': 'Boltz-1', 'boltz2': 'Boltz-2'}
@@ -44,7 +44,12 @@ def structure_files(inputs):
 
 def load_cases(args, files):
     if args.cases_json is None:
-        return draft_gpr84_cases(files, include_auxiliary=args.include_auxiliary)
+        cases, skipped = draft_cases(files, include_auxiliary=args.include_auxiliary,
+                                     cache_dir=args.data_dir / 'cache', keep_ccd=args.keep_ligand)
+        print_draft(cases, skipped)
+        if not cases:
+            raise SystemExit('No usable structures: every file was skipped (see SKIPPED lines above).')
+        return cases
     cases = []
     for entry in json.loads(args.cases_json.read_text()):
         values = {key: tuple(value) if isinstance(value, list) else value for key, value in entry.items()}
@@ -55,10 +60,7 @@ def load_cases(args, files):
 
 def command_prepare(args):
     files = structure_files(args.inputs)
-    inspect_files(files)
     cases = load_cases(args, files)
-    for index, case in enumerate(cases):
-        print(index, case, flush=True)
     settings = PipelineSettings(
         output_dir=args.run_dir, cache_dir=args.data_dir / 'cache', seeds=tuple(args.seeds),
         num_recycles=args.recycles, num_diffusion_samples=args.samples,
@@ -138,9 +140,11 @@ def parse_args():
     prepare.add_argument('--max-templates', type=int, default=0, help='0 = no templates.')
     prepare.add_argument('--boltz-model', choices=['boltz1', 'boltz2'], default='boltz1')
     prepare.add_argument('--include-auxiliary', action='store_true',
-                         help='Keep stabilizing antibodies and other extra proteins in the GPR84 draft.')
+                         help='Keep stabilizing antibodies and other extra proteins in the prediction.')
+    prepare.add_argument('--keep-ligand', nargs='+', default=[], metavar='CCD',
+                         help='CCD codes to count as ligands even if on the additive list (e.g. PLM).')
     prepare.add_argument('--cases-json', type=Path, default=None,
-                         help='Explicit cases instead of the GPR84 draft: a JSON list of CaseSpec fields.')
+                         help='Explicit cases instead of the automatic draft: a JSON list of CaseSpec fields.')
     prepare.set_defaults(handler=command_prepare)
 
     predict = commands.add_parser('predict', help='Run one task (one case with one predictor).')

@@ -101,8 +101,8 @@ The steps it automates, for running by hand on FarmShare:
    the shared ColabFold MSA server), and an analyze job that starts after all
    predict jobs end. Logs go to `~/CS279_project/logs/`. Prepare options:
    `--predictors af3 boltz`, `--seeds`, `--recycles`, `--samples`,
-   `--max-templates`, `--boltz-model`, `--include-auxiliary`, `--cases-json`
-   (explicit cases instead of the GPR84 draft); see
+   `--max-templates`, `--boltz-model`, `--include-auxiliary`, `--keep-ligand`,
+   `--cases-json` (explicit cases instead of the automatic draft); see
    `python scripts/run_pipeline.py prepare --help`. Each predict job may run up to
    1 hour (`PREDICT_TIME=02:00:00 bash farmshare/submit.sh` to change it); shorter
    limits start sooner because Slurm can fit them into gaps. The GPU partition allows
@@ -173,41 +173,34 @@ normally; the pipeline treats those lines as errors and shows Boltz's message.
 
 ## Molecule selection
 
-The GPR84 draft leaves other proteins (stabilizing antibodies such as scFv16,
-Fabs, separate BRIL chains) out of the prediction. They are not part of any
-reported value, and leaving them out reduces input size; 8J19 drops from about
-1,460 to about 1,190 tokens without scFv16. They can still bind and shape the
-G protein in the experimental structure, so the prediction is made without a
-molecule that was present in the reference. `draft_gpr84_cases(paths,
-include_auxiliary=True)` adds them as auxiliary chains, and `CaseSpec.auxiliary_chains`
-sets them explicitly. The draft includes all non-water small molecules as ligands. The inventory lists every selected molecule. Move
-cholesterol, salts, nucleotides, or other non-study molecules to `cofactor_ids`
-when appropriate. They will remain in the AF3 input without being counted as study
-ligands. Waters are excluded. This version supports proteins and small molecules,
-not nucleic-acid or branched-polymer inputs.
+Cases are drafted automatically for **any GPCR** (`gpcr_pipeline/drafting.py`):
 
-For another receptor, supply explicit cases. This is also how to change a draft:
+- **Receptor:** the one protein chain whose UniProt accession (from the file's own
+  UniProt mapping) is annotated in UniProt as a G-protein coupled receptor (keyword
+  KW-0297). UniProt is queried once per accession and cached in `<cache>/uniprot.json`.
+- **G protein:** chains whose UniProt gene is a G-protein subunit (GNA\*, GNB\*,
+  GNG\*) or whose deposited name contains "guanine nucleotide-binding protein"
+  (this includes engineered mini-G proteins). They form one PRODIGY partner.
+- **Ligands:** all non-water small molecules except common additives (sterols such as
+  cholesterol, lipids, detergents, glycans, ions, buffer and crystallization molecules;
+  see `ADDITIVES`). Nucleotides (GDP, GTP, analogs) are kept as cofactors: present in
+  the prediction input but not scored. Some genuine ligands of lipid-sensing receptors
+  are on the additive list (e.g. palmitate `PLM`); `--keep-ligand PLM` (or
+  `keep_ccd=["PLM"]` in the notebook) counts them as ligands.
+- **Other proteins** (antibodies such as scFv16, nanobodies, Fabs, separate BRIL
+  chains, arrestins) are left out of the prediction; `--include-auxiliary` keeps them
+  as auxiliary chains. They are not part of any reported value either way. They can
+  still shape the G protein in the experimental structure, so the prediction is made
+  without a molecule that was present in the reference. Without scFv16, 8J19 drops
+  from about 1,460 to about 1,190 tokens.
+- **Skipped files:** a file with no GPCR chain, or with two or more receptor chains
+  (dimers and larger receptor complexes), or a receptor chain mapping to several
+  GPCRs (chimeras), is skipped and listed with the reason; the other files continue.
 
-```python
-from pathlib import Path
-from gpcr_pipeline import CaseSpec
-
-cases = [CaseSpec(
-    structure=Path("inputs/8J19.cif"),
-    receptor_chain="A",
-    receptor_name="GPR84",
-    receptor_accessions=("Q9NQS5",),
-    ligand_ids=("F:SWO:401",),
-    gprotein_chains=("B", "C", "E"),
-    auxiliary_chains=("D",),
-)]
-```
-
-The G-protein chains form **one interaction partner** in PRODIGY. Other proteins,
-such as scFv stabilizers, can be included in AF3 as auxiliary chains but do not
-enter the reported RMSDs or PRODIGY calculation. An empty tuple means that the
-corresponding molecule is absent. There is no automatic G-protein docking step
-when a case has no G protein.
+`prepare` (and the notebook's case cell) prints the drafted cases and skipped files
+before any prediction. `--cases-json` (or explicit `CaseSpec` objects) replaces the
+automatic draft. Waters are excluded. This version supports proteins and small
+molecules, not nucleic-acid or branched-polymer inputs.
 
 ## MSA and templates
 

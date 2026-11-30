@@ -86,13 +86,14 @@ The pipeline runs it as a separate program. Model weights download on the first 
     ''')
     section('cases', 'Select the receptor, ligands, and G-protein chains', '''
         from gpcr_pipeline import CaseSpec
-        from gpcr_pipeline.inputs import draft_gpr84_cases
+        from gpcr_pipeline.drafting import draft_cases, print_draft
 
-        cases = draft_gpr84_cases(selected_files)
-        for index, case in enumerate(cases):
-            print(index, case)
+        cases, skipped = draft_cases(selected_files, cache_dir=PROJECT_DIR / ".cache")
+        print_draft(cases, skipped)
 
-        # Example: an explicit case for the deposited 8J19 mmCIF.
+        # Options: draft_cases(..., include_auxiliary=True) keeps antibodies and other extra proteins;
+        # draft_cases(..., keep_ccd=["PLM"]) counts additive-list codes (e.g. a fatty acid) as ligands.
+        # Example of an explicit case:
         # cases = [CaseSpec(
         #     structure=INPUT_DIR / "8J19.cif",
         #     receptor_chain="A",
@@ -100,21 +101,15 @@ The pipeline runs it as a separate program. Model weights download on the first 
         #     receptor_accessions=("Q9NQS5",),
         #     ligand_ids=("F:SWO:401",),
         #     gprotein_chains=("B", "C", "E"),
-        #     auxiliary_chains=("D",),
         # )]
         # Use dataclasses.replace(cases[index], ...) to change one drafted case.
-        # Empty ligand_ids or gprotein_chains produces null for that absent molecule.
-    ''', '''The case draft identifies the GPR84 receptor and G-protein subunits from deposited entity annotations.
-Other proteins, such as stabilizing antibodies, are left out of the prediction;
-use `draft_gpr84_cases(selected_files, include_auxiliary=True)` to include them.
-Review or edit these Python case definitions before running the prediction cell.
+    ''', '''Cases are drafted automatically for any GPCR. The receptor is the one chain whose UniProt entry is
+annotated as a G-protein coupled receptor; G-protein subunits are found by UniProt gene (GNA*, GNB*, GNG*)
+or name. Small molecules are ligands except common additives (cholesterol, lipids, detergents, ions, glycans,
+buffers); nucleotides are kept as cofactors. Other proteins (antibodies, BRIL) are left out of the prediction.
+Files with no GPCR chain or with two or more receptor chains (dimers) are skipped and listed.
 
-The draft includes every non-water small molecule as a ligand. Move cholesterol, ions, and other cofactors
-to `cofactor_ids` if they are not study ligands. Auxiliary proteins and cofactors remain in the AF3 input,
-but are excluded from the reported RMSDs and the PRODIGY interface.
-
-Use mmCIF label chain IDs printed above. For another receptor, supply explicit `CaseSpec` objects.
-PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
+Use mmCIF label chain IDs printed above. PDB files must include SEQRES records; deposited mmCIF files are preferred.''')
     section('settings', 'Prediction settings', '''
         from datetime import datetime, timezone
         from gpcr_pipeline import PipelineSettings
