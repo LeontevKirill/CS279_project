@@ -33,10 +33,11 @@ already running Colab session, restart the session before importing changed modu
 
 ## Benchmark set and MSAs collected ahead of time
 
-`benchmark/gpcr_benchmark.csv` lists 20 human GPCRs whose first structure was published
+`benchmark/gpcr_benchmark.csv` lists 19 human GPCRs whose first structure was published
 after 2023-06-01 (after the AF3 and Boltz-2 training cutoffs), each with one
 receptor + G protein + small-molecule ligand structure and one ligand-free structure
 (receptor + G protein, or receptor only). P2RY2's ligand is ATP: run with `--keep-ligand ATP`.
+OR52E4 was dropped: its structures are an engineered consensus receptor with no UniProt entry.
 
 MSAs come from the public ColabFold server, which can be slow. They can be collected in
 advance on any computer with internet (e.g. overnight on your PC), so that GPU time is
