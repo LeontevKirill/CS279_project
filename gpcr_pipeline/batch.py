@@ -27,6 +27,7 @@ import traceback
 from .affinity import ProdigyAffinity
 from .inputs import case_job_name, prepare_case
 from .models import CaseSpec, PipelineSettings
+from .msa import attach_msas
 from .pipeline import (build_manifest, check_settings, define_batch_interfaces, receptor_accessions_for,
                        score_case, template_exclusions, write_case_inputs, write_dataset, write_json)
 from .structures import load_structure
@@ -63,8 +64,13 @@ def load_config(run_dir: Path) -> dict:
     return config
 
 
-def prepare_run(run_dir: Path, cases, predictor_names, settings: PipelineSettings, template_search=None) -> dict:
-    """Validate the cases and write run_config.json. No GPU work."""
+def prepare_run(run_dir: Path, cases, predictor_names, settings: PipelineSettings, template_search=None,
+                msa_dir: Path | None = None) -> dict:
+    """Validate the cases and write run_config.json. No GPU work.
+
+    msa_dir: MSAs collected ahead of time (scripts/collect_msas.py); files for these cases
+    are copied into the run, and predictions use them instead of querying the server.
+    """
     run_dir = Path(run_dir).resolve()
     if (run_dir / CONFIG).exists():
         raise FileExistsError(f'{run_dir} already contains a run. Use a new run folder.')
@@ -84,17 +90,29 @@ def prepare_run(run_dir: Path, cases, predictor_names, settings: PipelineSetting
     search, excluded = template_exclusions(settings, references, receptor_accessions, template_search)
     run_dir.mkdir(parents=True, exist_ok=True)
     # Case folders and inputs are written once here, so parallel predictor jobs never write the same files.
+    with_msas = []
     for spec in cases:
         case = prepare_case(spec, settings, search)
         case_dir = run_dir / 'cases' / case.job_name
         case_dir.mkdir(parents=True, exist_ok=True)
         write_case_inputs(case, case_dir)
+        source = Path(msa_dir) / f'{case.job_name}.json' if msa_dir else None
+        if source and source.exists():
+            msas = json.loads(source.read_text())
+            attach_msas(case.fold_input, msas)  # Checks that chains and sequences match.
+            (run_dir / 'msas').mkdir(exist_ok=True)
+            shutil.copyfile(source, run_dir / 'msas' / source.name)
+            with_msas.append(case.job_name)
+    if msa_dir:
+        print(f'Collected MSAs for {len(with_msas)} of {len(cases)} case(s)'
+              + ('' if len(with_msas) == len(cases) else '; the others query the ColabFold server'), flush=True)
     tasks = [{'task': index * len(predictor_names) + position, 'case_index': index, 'case': name,
               'predictor': predictor}
              for index, name in enumerate(names) for position, predictor in enumerate(predictor_names)]
     config = {'created': datetime.now(timezone.utc).isoformat(), 'predictors': list(predictor_names),
               'settings': asdict(settings), 'excluded_template_ids': sorted(excluded),
-              'cases': [asdict(case) for case in cases], 'case_ids': names, 'tasks': tasks}
+              'cases': [asdict(case) for case in cases], 'case_ids': names, 'tasks': tasks,
+              'collected_msas': with_msas}
     write_json(run_dir / CONFIG, config)
     return config
 
@@ -127,6 +145,10 @@ def predict_task(run_dir: Path, task: int, make_predictor) -> None:
         search = PdbTemplateSearch(settings.cache_dir / 'templates', set(config['excluded_template_ids']),
                                    settings.max_templates, settings.max_template_date)
     case = prepare_case(spec, settings, search)
+    msa_file = run_dir / 'msas' / f'{entry["case"]}.json'
+    if msa_file.exists():
+        attach_msas(case.fold_input, json.loads(msa_file.read_text()))
+        print('Using MSAs collected ahead of time (no ColabFold query).', flush=True)
     if predictor_dir.exists():
         # Keep an earlier failed attempt for its logs instead of deleting it.
         stamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')

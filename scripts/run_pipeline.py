@@ -70,7 +70,7 @@ def command_prepare(args):
         predictors.append('AF3')
     if 'boltz' in args.predictors:
         predictors.append(PREDICTOR_NAMES[args.boltz_model])
-    config = prepare_run(args.run_dir, cases, predictors, settings)
+    config = prepare_run(args.run_dir, cases, predictors, settings, msa_dir=args.msa_dir)
     print(f'Prepared {len(config["cases"])} case(s), {len(config["tasks"])} task(s) in {args.run_dir.resolve()}:')
     for task in config['tasks']:
         print(f'  task {task["task"]}: {task["case"]} with {task["predictor"]}', flush=True)
@@ -152,6 +152,8 @@ def parse_args():
                          help='Keep stabilizing antibodies and other extra proteins in the prediction.')
     prepare.add_argument('--keep-ligand', nargs='+', default=[], metavar='CCD',
                          help='CCD codes to count as ligands even if on the additive list (e.g. PLM).')
+    prepare.add_argument('--msa-dir', type=Path, default=None,
+                         help='MSAs collected ahead of time (scripts/collect_msas.py).')
     prepare.add_argument('--cases-json', type=Path, default=None,
                          help='Explicit cases instead of the automatic draft: a JSON list of CaseSpec fields.')
     prepare.set_defaults(handler=command_prepare)

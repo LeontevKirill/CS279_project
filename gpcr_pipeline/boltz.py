@@ -10,6 +10,7 @@ import subprocess
 
 from .af3 import run_logged
 from .models import PipelineSettings, Prediction
+from .msa import boltz_csv
 
 # Boltz prints these and still exits with status 0: an unreadable input, or a GPU
 # out-of-memory error during prediction (the example is skipped).
@@ -35,12 +36,19 @@ def boltz_input(fold_input: dict, template_dir: Path, msa_paths: dict[str, Path]
     template_dir = Path(template_dir)
     template_dir.mkdir(parents=True, exist_ok=True)
     sequences, templates = [], []
+    msa_dir = template_dir.parent / 'msa_input'
     for item in fold_input['sequences']:
         if 'protein' in item:
             chain = item['protein']
             entry = {'id': chain['id'], 'sequence': chain['sequence']}
             if msa_paths is not None:
                 entry['msa'] = str(msa_paths[chain['id']])
+            elif chain.get('unpairedMsa') is not None:
+                # MSAs collected ahead of time: Boltz's own conversion of the same server result.
+                msa_dir.mkdir(exist_ok=True)
+                path = msa_dir / f'{chain["id"]}.csv'
+                path.write_text(boltz_csv(chain.get('pairedMsa') or '', chain['unpairedMsa']))
+                entry['msa'] = str(path)
             if chain.get('modifications'):
                 entry['modifications'] = [{'position': m['ptmPosition'], 'ccd': m['ptmType']}
                                           for m in chain['modifications']]
@@ -163,11 +171,13 @@ class Boltz:
                             self.settings.boltz_templates_per_chain), indent=2), encoding='utf-8')
             command = [str(self.executable), 'predict', str(input_path), '--out_dir', str(seed_dir),
                        '--seed', str(seed), *options]
-            if msa_paths is None:
+            collected = all(item['protein'].get('unpairedMsa') is not None
+                            for item in case.fold_input['sequences'] if 'protein' in item)
+            if msa_paths is None and not collected:
                 command.append('--use_msa_server')
             run_logged(command, seed_dir / 'boltz.log', failure_markers=BOLTZ_FAILURE_MARKERS)
             seed_dirs[seed] = seed_dir
-            if msa_paths is None:
+            if msa_paths is None and not collected:
                 msa_paths = reuse_msas(seed_dir, case.fold_input)
         return self.finalize(output_dir, case.job_name)
 

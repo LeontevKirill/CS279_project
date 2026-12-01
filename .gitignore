@@ -9,3 +9,5 @@ af3_runtime/
 af3_native_weights/
 boltz_env/
 logs/
+benchmark/structures/
+msas/

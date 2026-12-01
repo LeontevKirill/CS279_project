@@ -60,11 +60,23 @@ def structure_files(patterns):
     return files
 
 
-def tar_bytes(files):
+def msa_files(folder):
+    """Collected MSA files (scripts/collect_msas.py) to upload with the structures."""
+    if folder is None:
+        return []
+    files = sorted(Path(folder).glob('*.json'))
+    if not files:
+        raise SystemExit(f'No collected MSA files (*.json) in {folder}.')
+    return files
+
+
+def tar_bytes(files, msas=()):
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode='w') as archive:
         for path in files:
             archive.add(path, arcname=path.name)
+        for path in msas:
+            archive.add(path, arcname=f'msas/{path.name}')
     return buffer.getvalue()
 
 
@@ -123,6 +135,7 @@ def report(path):
 
 def command_run(args, prepare_args):
     files = structure_files(args.structures)
+    msas = msa_files(args.msas)
     run_name = args.name or datetime.now(timezone.utc).strftime('run_%Y%m%d_%H%M%S')
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -138,16 +151,19 @@ def command_run(args, prepare_args):
         if code:
             raise SystemExit('Could not create the input folder on FarmShare.')
         scp(args, [str(path) for path in files], f'{args.user}@{HOST}:CS279_inputs/{run_name}/')
+        if msas:
+            ssh(args, f'mkdir -p {inputs[:-1]}/msas"')
+            scp(args, [str(path) for path in msas], f'{args.user}@{HOST}:CS279_inputs/{run_name}/msas/')
         code = ssh(args, f'set -euo pipefail; {submit_commands(args, run_name, prepare_args)}; {finish}')
         if code:
             raise SystemExit(f'FarmShare run failed (exit status {code}).')
         scp(args, [f'{args.user}@{HOST}:CS279_results/{zip_name(run_name, args.full)}'], str(destination))
     else:
-        data = tar_bytes(files)
+        data = tar_bytes(files, msas)
         # Read exactly len(data) bytes: Windows ssh may never signal end of input on a pipe.
         command = (f'set -euo pipefail; echo "Connected to FarmShare; receiving {len(files)} structure(s)" 1>&2; '
                    f'mkdir -p {inputs}; head -c {len(data)} | tar -xf - -C {inputs}; '
-                   f'echo "Structures received: $(ls {inputs} | tr "\\n" " ")" 1>&2; '
+                   f'echo "Received {len(files)} structure(s) and {len(msas)} collected MSA file(s)" 1>&2; '
                    f'{submit_commands(args, run_name, prepare_args)}; {finish}; cat {results}')
         save_stream(args, command, destination, data)
     report(destination)
@@ -184,6 +200,8 @@ def parse_args():
         sub.add_argument('--full', action='store_true',
                          help='Download the full archive with all model outputs instead of the results zip.')
         sub.add_argument('--scp', action='store_true', help='Use separate connections (three sign-ins).')
+        if name == 'run':
+            sub.add_argument('--msas', default=None, help='Folder of MSAs from scripts/collect_msas.py to use.')
         if name == 'run':
             sub.add_argument('structures', nargs='+', help='Structure files (.cif, .mmcif, .pdb); wildcards allowed.')
             sub.add_argument('--name', default=None, help='Run name (default: run_<UTC timestamp>).')

@@ -29,7 +29,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from farmshare import report, structure_files, zip_name  # noqa: E402
+from farmshare import msa_files, report, structure_files, zip_name  # noqa: E402
 
 
 
@@ -94,6 +94,7 @@ def pod_paths(args):
 def command_run(args, prepare_args):
     paths = pod_paths(args)
     files = structure_files(args.structures)
+    msas = msa_files(args.msas)
     run_name = args.name or datetime.now(timezone.utc).strftime('run_%Y%m%d_%H%M%S')
     inputs = f'{paths["inputs"]}/{run_name}'
     run_dir = f'{paths["results"]}/{run_name}'
@@ -102,6 +103,11 @@ def command_run(args, prepare_args):
     if ssh(args, f'mkdir -p {inputs} {paths["results"]}'):
         raise SystemExit('Could not connect to the pod or create folders on it.')
     scp(args, [str(path) for path in files], remote(args, f'{inputs}/'))
+    if msas:
+        if ssh(args, f'mkdir -p {inputs}/msas'):
+            raise SystemExit('Could not create the MSA folder on the pod.')
+        scp(args, [str(path) for path in msas], remote(args, f'{inputs}/msas/'))
+        prepare_args = [*prepare_args, '--msa-dir', f'{inputs}/msas']
     options = ' '.join(shlex.quote(argument) for argument in prepare_args)
     project, env, data = paths['project'], paths['env'], paths['data']
     # Runs detached on the pod: get the code, set up environments if this container has none
@@ -148,6 +154,7 @@ def parse_args():
             sub.add_argument('structures', nargs='+', help='Structure files (.cif, .mmcif, .pdb); wildcards allowed.')
             sub.add_argument('--name', default=None, help='Run name (default: run_<UTC timestamp>); '
                              'an existing name resumes that run.')
+            sub.add_argument('--msas', default=None, help='Folder of MSAs from scripts/collect_msas.py to use.')
         else:
             sub.add_argument('run_name')
     return parser.parse_known_args()

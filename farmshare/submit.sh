@@ -23,7 +23,9 @@ PREDICT_TIME="${PREDICT_TIME:-01:00:00}"
 source "$DATA_DIR/af3_env/bin/activate"
 cd "$PROJECT_DIR"
 mkdir -p logs
-python scripts/run_pipeline.py prepare --inputs "$INPUT_DIR" --run-dir "$RUN_DIR" --data-dir "$DATA_DIR" "$@"
+MSA_OPTION=()
+if [ -d "$INPUT_DIR/msas" ]; then MSA_OPTION=(--msa-dir "$INPUT_DIR/msas"); fi
+python scripts/run_pipeline.py prepare --inputs "$INPUT_DIR" --run-dir "$RUN_DIR" --data-dir "$DATA_DIR" "${MSA_OPTION[@]}" "$@"
 COUNT=$(python -c "import json, sys; print(len(json.load(open(sys.argv[1]))['tasks']))" "$RUN_DIR/run_config.json")
 
 PREDICT=$(sbatch --parsable --time="$PREDICT_TIME" --array="0-$((COUNT - 1))%$MAX_PARALLEL" farmshare/predict.sbatch "$RUN_DIR")

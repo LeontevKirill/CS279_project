@@ -31,6 +31,38 @@ The code remains in normal Python modules under `gpcr_pipeline/`. The notebook
 provides file upload, settings, and execution. After pulling changes into an
 already running Colab session, restart the session before importing changed modules.
 
+## Benchmark set and MSAs collected ahead of time
+
+`benchmark/gpcr_benchmark.csv` lists 20 human GPCRs whose first structure was published
+after 2023-06-01 (after the AF3 and Boltz-2 training cutoffs), each with one
+receptor + G protein + small-molecule ligand structure and one ligand-free structure
+(receptor + G protein, or receptor only). P2RY2's ligand is ATP: run with `--keep-ligand ATP`.
+
+MSAs come from the public ColabFold server, which can be slow. They can be collected in
+advance on any computer with internet (e.g. overnight on your PC), so that GPU time is
+not spent waiting:
+
+```text
+python -m pip install -e .                                   # once, Python 3.12 or newer
+python scripts/download_structures.py                        # -> benchmark/structures/
+python scripts/collect_msas.py benchmark/structures --out msas --keep-ligand ATP
+python scripts/runpod.py run benchmark/structures --msas msas --keep-ligand ATP --host <ip> --port <port>
+```
+
+`collect_msas.py` drafts the cases exactly like `prepare` (pass the same
+`--include-auxiliary`, `--keep-ligand`, or `--cases-json` options as for the run),
+queries the server once per structure (unpaired mode `env`, paired mode
+`pairgreedy-env`, the same requests AF3 and Boltz send themselves), a few structures at a
+time, and writes `msas/<case id>.json`. It reports each request's status, gives up a
+request after `--timeout-hours` (3 h), and skips structures already collected, so it
+can be restarted. Sequences shared between structures (the same G protein) are searched
+once (`msas/.cache`). With `--msas`, `farmshare.py`/`runpod.py` upload the folder and
+`prepare` copies the matching files into the run. AF3 receives the A3M text as its
+input MSAs (no server query); Boltz receives the same alignments converted with Boltz's
+own rules (paired rows keyed by row, unpaired rows `-1`) and does not query the server.
+Cases without a collected file query the server as before; `prepare` prints how many
+have one.
+
 ## Run on FarmShare (command line)
 
 The same pipeline runs on Stanford's FarmShare cluster without the notebook, as
