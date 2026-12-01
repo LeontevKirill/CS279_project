@@ -40,7 +40,7 @@ def visible_gpus(requested):
     return gpus
 
 
-def run_tasks(run_dir: Path, data_dir: Path, tasks, gpus):
+def run_tasks(run_dir: Path, data_dir: Path, tasks, gpus, env_dir: Path | None = None):
     """Run each task on the next free GPU. Returns {task: return code}."""
     pending = queue.Queue()
     for task in tasks:
@@ -62,7 +62,8 @@ def run_tasks(run_dir: Path, data_dir: Path, tasks, gpus):
             with (logs / f'task_{task["task"]}.log').open('w') as handle:
                 code = subprocess.run(
                     [sys.executable, str(SCRIPT), 'predict', '--run-dir', str(run_dir),
-                     '--data-dir', str(data_dir), '--index', str(task['task'])],
+                     '--data-dir', str(data_dir), '--index', str(task['task']),
+                     *(['--env-dir', str(env_dir)] if env_dir else [])],
                     stdout=handle, stderr=subprocess.STDOUT,
                     env={**os.environ, 'CUDA_VISIBLE_DEVICES': gpu}).returncode
             minutes = (time.monotonic() - start) / 60
@@ -85,6 +86,8 @@ def main():
     parser.add_argument('--inputs', type=Path, required=True)
     parser.add_argument('--run-dir', type=Path, required=True)
     parser.add_argument('--data-dir', type=Path, required=True)
+    parser.add_argument('--env-dir', type=Path, default=None,
+                        help='Folder with the environments (default: --data-dir).')
     parser.add_argument('--gpus', default=None, help='Comma-separated GPU indices (default: all).')
     args, prepare_options = parser.parse_known_args()
     run_dir, data_dir = args.run_dir.resolve(), args.data_dir.resolve()
@@ -99,7 +102,7 @@ def main():
     tasks = json.loads((run_dir / 'run_config.json').read_text())['tasks']
     gpus = visible_gpus(args.gpus)
     log(f'{len(tasks)} task(s) on {len(gpus)} GPU(s): {", ".join(gpus)}')
-    results = run_tasks(run_dir, data_dir, tasks, gpus)
+    results = run_tasks(run_dir, data_dir, tasks, gpus, args.env_dir.resolve() if args.env_dir else None)
     failed = sorted(task for task, code in results.items() if code)
 
     log('Analysis')

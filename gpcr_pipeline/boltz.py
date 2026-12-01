@@ -180,7 +180,7 @@ class Boltz:
         selected_dir = output_dir / 'selected'
         selected_dir.mkdir(exist_ok=True)
         destination = selected_dir / 'model.cif'
-        shutil.copy2(selected.structure, destination)
+        shutil.copyfile(selected.structure, destination)
         (selected_dir / 'summary_confidences.json').write_text(json.dumps(selected.summary, indent=2))
         (selected_dir / 'selection.json').write_text(json.dumps({
             'criterion': f'maximum {self.name} confidence_score', 'ranking_score': selected.ranking_score,

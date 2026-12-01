@@ -125,43 +125,45 @@ The steps it automates, for running by hand on FarmShare:
 
 ## Run on RunPod (rented GPU, command line)
 
-The same pipeline runs on a rented GPU pod without a queue. `scripts/run_local.py`
-runs on the pod: prepare, every prediction task (one structure with one predictor) with
-one task per GPU at a time, then the analysis and zips. `scripts/runpod.py` runs on your
-PC: upload, start, progress, download. Sign-in uses an SSH key, with no password or Duo.
+The same pipeline runs on a rented GPU pod without a queue. `scripts/runpod.py` runs on
+your PC: it uploads the structures, starts the run on the pod in the background, shows
+progress, and downloads the results zip. On the pod, `scripts/run_local.py` runs
+prepare, every prediction task (one structure with one predictor) with one task per GPU
+at a time, then the analysis and zips. Sign-in uses an SSH key, with no password or Duo.
 
-1. **SSH key** (once, PowerShell on your PC): `ssh-keygen -t ed25519`, then paste the
-   contents of `C:\Users\<you>\.ssh\id_ed25519.pub` into RunPod: Settings, SSH Public Keys.
-2. **Network volume** (once): create one of about 100 GB in a datacenter that has the
-   GPU you want. Environments, weights, and results live there and survive stopping
-   or deleting pods.
-3. **Pod:** deploy a GPU pod (A100 80 GB for cost, H100 for speed) from a PyTorch
-   template (Ubuntu, CUDA 12), with the network volume mounted at `/workspace`. In the
-   console, Connect shows "SSH over exposed TCP": an IP address and a port.
-4. **One-time setup on the pod** (about 20-40 minutes):
-   ```text
-   ssh root@<ip> -p <port>
-   cd /workspace && git clone https://github.com/LeontevKirill/CS279_project.git
-   bash /workspace/CS279_project/runpod/setup.sh
-   exit
-   ```
-5. **Run from your PC** (PowerShell, project folder):
+**Storage on the pod.** Code and Python environments go to the container disk
+(`/root`), because environments need executable permissions and RunPod network volumes
+may not allow `chmod`. They are rebuilt automatically on a fresh pod (about 15-20
+minutes, once per pod). Weights, caches, inputs, and results go to the persistent volume
+(`/workspace`), so the large weight downloads happen once and results survive stopping
+the pod. Setup and pipeline file copies do not need `chmod` on the volume.
+
+1. **SSH key** (once, on your PC): `ssh-keygen -t ed25519`, then add the contents of
+   `%USERPROFILE%\.ssh\id_ed25519.pub` in the RunPod console under Credentials (SSH
+   public keys) before creating the pod, or as the pod's `PUBLIC_KEY` environment variable.
+2. **Pod:** deploy a GPU pod (A100 80 GB for cost, H100 for speed) from a RunPod PyTorch
+   template, with a container disk of at least 60 GB and a volume (pod volume or network
+   volume, about 100 GB) at `/workspace`. In the console, Connect must show "SSH over
+   exposed TCP" (an IP address and a port); this needs a public IP (Secure Cloud, or the
+   Public IP filter on Community Cloud).
+3. **Run from your PC** (project folder):
    ```text
    python scripts/runpod.py run path\to\*.cif --host <ip> --port <port>
    python scripts/runpod.py run path\to\*.cif --host <ip> --port <port> --boltz-model boltz2
    ```
-   It uploads the structures, starts the run in the background on the pod, prints one
-   line per finished or failed task, and downloads `results\<run>_results.zip` when the
-   analysis is done. Options it does not know go to `prepare`, as for FarmShare. If the
-   window closes, the run continues; `python scripts/runpod.py fetch <run> --host <ip>
-   --port <port>` waits and downloads. Running `run` again with `--name <run>` resumes
-   a run: finished tasks are skipped and failed ones are retried.
-6. **Stop the pod** in the RunPod console when done; it bills while running.
+   On a fresh pod the log first shows the environment setup, then one line per finished
+   or failed task, then the download of `results\<run>_results.zip`. Options it does not
+   know go to `prepare`, as for FarmShare. If the window closes, the run continues;
+   `python scripts/runpod.py fetch <run> --host <ip> --port <port>` waits and downloads.
+   Running `run` again with `--name <run>` resumes a run: finished tasks are skipped and
+   failed ones are retried.
+4. **Stop the pod** in the RunPod console when done; it bills while running.
 
 A pod with several GPUs runs that many tasks at once. On A100 and H100 GPUs, AF3 uses
 its flash attention (`af3_attention="auto"`) and Boltz uses its cuEquivariance kernels;
-other GPUs use the plain implementations. Results are the same up to rounding.
-The one-time setup steps are shared with FarmShare in `scripts/setup_environment.sh`.
+other GPUs use the plain implementations. Results are the same up to rounding. The setup
+steps are shared with FarmShare in `scripts/setup_environment.sh` (`ENV_DIR` for
+environments, `DATA_DIR` for weights and caches; on FarmShare both are the scratch folder).
 
 ## GPU memory
 

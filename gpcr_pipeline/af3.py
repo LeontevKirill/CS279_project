@@ -108,7 +108,7 @@ class AlphaFold3:
         selected_dir = output_dir / 'selected'
         selected_dir.mkdir()
         destination = selected_dir / 'model.cif'
-        shutil.copy2(selected.structure, destination)
+        shutil.copyfile(selected.structure, destination)
         (selected_dir / 'summary_confidences.json').write_text(json.dumps(selected.summary, indent=2))
         (selected_dir / 'selection.json').write_text(json.dumps({
             'criterion': 'maximum AF3 ranking_score', 'ranking_score': selected.ranking_score,

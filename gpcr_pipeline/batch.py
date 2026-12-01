@@ -158,11 +158,11 @@ def collect_structures(run_dir: Path, case_ids, predictor_names) -> Path:
     for case_id in case_ids:
         case_dir = Path(run_dir) / 'cases' / case_id
         for experimental in case_dir.glob('experimental.*'):
-            shutil.copy2(experimental, destination / f'{case_id}_experimental{experimental.suffix}')
+            shutil.copyfile(experimental, destination / f'{case_id}_experimental{experimental.suffix}')
         for name in predictor_names:
             model = case_dir / name / 'selected' / 'model.cif'
             if model.exists():
-                shutil.copy2(model, destination / f'{case_id}_{name}.cif')
+                shutil.copyfile(model, destination / f'{case_id}_{name}.cif')
     return destination
 
 

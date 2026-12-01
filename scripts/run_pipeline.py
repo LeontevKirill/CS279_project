@@ -76,24 +76,31 @@ def command_prepare(args):
         print(f'  task {task["task"]}: {task["case"]} with {task["predictor"]}', flush=True)
 
 
-def predictor_factory(data_dir):
+def predictor_factory(data_dir, env_dir=None):
+    """Weights in data_dir; environments and the AF3 runtime in env_dir (default: data_dir)."""
+    env_dir = env_dir or data_dir
+
     def make(name, settings):
         if name == 'AF3':
             from gpcr_pipeline.af3 import AlphaFold3
-            return AlphaFold3(data_dir / 'af3_runtime', data_dir / 'af3_weights', settings)
+            return AlphaFold3(env_dir / 'af3_runtime', data_dir / 'af3_weights', settings)
         from gpcr_pipeline.boltz import Boltz
-        predictor = Boltz(data_dir / 'boltz_env', settings)
+        predictor = Boltz(env_dir / 'boltz_env', settings)
         if predictor.name != name:
             raise ValueError(f'{name} in run_config.json does not match boltz_model={settings.boltz_model}.')
         return predictor
     return make
 
 
+def env_dir(args):
+    return args.env_dir.resolve() if args.env_dir else None
+
+
 def command_predict(args):
     index = args.index if args.index is not None else os.environ.get('SLURM_ARRAY_TASK_ID')
     if index is None:
         raise SystemExit('Give --index or run as a Slurm array task.')
-    predict_task(args.run_dir, int(index), predictor_factory(args.data_dir.resolve()))
+    predict_task(args.run_dir, int(index), predictor_factory(args.data_dir.resolve(), env_dir(args)))
 
 
 def write_results_zip(run_dir: Path) -> Path:
@@ -109,7 +116,7 @@ def write_results_zip(run_dir: Path) -> Path:
 
 
 def command_finalize(args):
-    finalize_task(args.run_dir, args.index, predictor_factory(args.data_dir.resolve()))
+    finalize_task(args.run_dir, args.index, predictor_factory(args.data_dir.resolve(), env_dir(args)))
 
 
 def command_analyze(args):
@@ -150,6 +157,8 @@ def parse_args():
     predict = commands.add_parser('predict', help='Run one task (one case with one predictor).')
     predict.add_argument('--run-dir', type=Path, required=True)
     predict.add_argument('--data-dir', type=Path, required=True)
+    predict.add_argument('--env-dir', type=Path, default=None,
+                         help='Folder with af3_env, af3_runtime, boltz_env (default: --data-dir).')
     predict.add_argument('--index', type=int, default=None, help='Task number; default SLURM_ARRAY_TASK_ID.')
     predict.set_defaults(handler=command_predict)
 
@@ -157,6 +166,7 @@ def parse_args():
                                    'were not selected (no GPU; run on the login node).')
     finalize.add_argument('--run-dir', type=Path, required=True)
     finalize.add_argument('--data-dir', type=Path, required=True)
+    finalize.add_argument('--env-dir', type=Path, default=None)
     finalize.add_argument('--index', type=int, required=True, help='Task number.')
     finalize.set_defaults(handler=command_finalize)
 

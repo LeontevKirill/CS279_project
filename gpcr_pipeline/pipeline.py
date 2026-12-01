@@ -200,7 +200,7 @@ def build_manifest(settings, names, excluded, receptor_accessions, cases, batch_
 def write_case_inputs(case, case_dir):
     """Copy the experimental file and record chain mappings and templates for one case."""
     spec = case.spec
-    shutil.copy2(spec.structure, case_dir / f'experimental{Path(spec.structure).suffix}')
+    shutil.copyfile(spec.structure, case_dir / f'experimental{Path(spec.structure).suffix}')
     write_json(case_dir / 'input_audit.json', {
         'source_sha256': hashlib.sha256(Path(spec.structure).read_bytes()).hexdigest(),
         'protein_chain_map': case.protein_map, 'ligand_chain_map': case.ligand_map,
