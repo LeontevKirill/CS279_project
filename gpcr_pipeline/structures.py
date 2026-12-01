@@ -34,7 +34,11 @@ def _uniprot_positions(block):
         except (KeyError, TypeError, ValueError):
             continue
         if end - begin != db_end - db_begin:
-            raise ValueError(f"Gapped UniProt alignment {row.get('align_id')} is not supported.")
+            # An alignment with internal insertions or deletions (e.g. engineered mini-G
+            # proteins) has no residue-by-residue mapping here; its positions stay unmapped.
+            # Only receptor chains need the mapping, and unmapped receptor positions count
+            # as non-natural (left out of the receptor metrics).
+            continue
         accession = row.get('pdbx_db_accession') or reference['pdbx_db_accession']
         positions = result.setdefault(reference['entity_id'], {})
         for offset in range(end - begin + 1):

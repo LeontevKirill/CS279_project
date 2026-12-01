@@ -22,7 +22,7 @@ HCAR1,hcar1_human,no_ligand,8Z8B,receptor + G protein,
 HCAR3,hcar3_human,ligand,8JEI,receptor + G protein + synthetic agonist,
 HCAR3,hcar3_human,no_ligand,9JIC,receptor + G protein,
 GPR3,gpr3_human,ligand,8X2K,receptor + G protein + N-oleoylethanolamide,
-GPR3,gpr3_human,no_ligand,9LYC,receptor + G protein,
+GPR3,gpr3_human,no_ligand,9LYB,receptor + G protein,9LYC has two GPR3 chains (dimer); fallback 9LYD (receptor only)
 CXCR3,cxcr3_human,ligand,8HNM,receptor + G protein + small-molecule agonist,
 CXCR3,cxcr3_human,no_ligand,9P0M,receptor + G protein,
 MAS1,mas_human,ligand,9JLC,receptor + G protein + AVE 0991,
