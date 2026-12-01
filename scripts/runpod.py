@@ -28,9 +28,6 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from farmshare import report, structure_files, zip_name  # noqa: E402
 
-WORKSPACE = '/workspace'
-PROJECT = f'{WORKSPACE}/CS279_project'
-DATA = f'{WORKSPACE}/cs279'
 
 
 def ssh_base(args):
@@ -57,6 +54,7 @@ def remote(args, path):
 
 
 def wait_and_download(args, run_name):
+    WORKSPACE = args.remote_root
     run_dir = f'{WORKSPACE}/CS279_results/{run_name}'
     log = f'{run_dir}.log'
     # Print new lines of the runner log until <run>.done appears; stop if the runner died.
@@ -81,12 +79,15 @@ def wait_and_download(args, run_name):
 
 
 def command_run(args, prepare_args):
+    WORKSPACE = args.remote_root
+    PROJECT, DATA = f'{WORKSPACE}/CS279_project', f'{WORKSPACE}/cs279'
     files = structure_files(args.structures)
     run_name = args.name or datetime.now(timezone.utc).strftime('run_%Y%m%d_%H%M%S')
     inputs = f'{WORKSPACE}/CS279_inputs/{run_name}'
     run_dir = f'{WORKSPACE}/CS279_results/{run_name}'
     print(f'Run name: {run_name}  ({len(files)} structure(s)). To reconnect later:\n'
-          f'  python scripts/runpod.py fetch {run_name} --host {args.host} --port {args.port}\n', flush=True)
+          f'  python scripts/runpod.py fetch {run_name} --host {args.host} --port {args.port} '
+          f'--remote-root {WORKSPACE}\n', flush=True)
     if ssh(args, f'mkdir -p {inputs} {WORKSPACE}/CS279_results'):
         raise SystemExit('Could not connect to the pod or create folders on it.')
     scp(args, [str(path) for path in files], remote(args, f'{inputs}/'))
@@ -109,6 +110,9 @@ def parse_args():
         sub.add_argument('--host', required=True, help='Pod IP address (RunPod: Connect -> SSH over exposed TCP).')
         sub.add_argument('--port', type=int, required=True, help='Pod SSH port (exposed TCP port).')
         sub.add_argument('--user', default='root')
+        sub.add_argument('--remote-root', default='/workspace',
+                         help='Folder on the pod holding CS279_project, cs279, inputs, and results '
+                              '(default /workspace; use /root if the volume does not allow chmod).')
         sub.add_argument('--key', default=None, help='SSH private key file (default: ssh\'s default key).')
         sub.add_argument('--out', default='results', help='Local folder for the downloaded zip (default: results).')
         sub.add_argument('--full', action='store_true', help='Download the full archive with all model outputs.')
