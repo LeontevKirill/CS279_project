@@ -111,7 +111,7 @@ def command_run(args, prepare_args):
         f'[ -d {project}/.git ] || git clone -q {REPOSITORY} {project}; '
         f'cd {project}; git pull --ff-only -q || echo "warning: git pull failed; using the current code"; '
         f'if [ ! -x {env}/af3_env/bin/python ] || [ ! -f {env}/boltz_env/setup_complete.json ] '
-        f'|| [ ! -f {env}/af3_runtime/setup_complete.json ]; then '
+        f'|| [ ! -f {env}/af3_runtime/setup_complete.json ] || [ ! -d {env}/boltz-cache/mols ]; then '
         f'echo "$(date +%H:%M:%S)  Setting up environments on this pod (first run, about 15-20 minutes; '
         f'log: {run_dir}.setup.log)"; '
         f'PROJECT_DIR={project} DATA_DIR={data} ENV_DIR={env} REQUIRE_GPU=1 '

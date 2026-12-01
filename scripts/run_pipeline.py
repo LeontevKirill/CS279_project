@@ -85,7 +85,9 @@ def predictor_factory(data_dir, env_dir=None):
             from gpcr_pipeline.af3 import AlphaFold3
             return AlphaFold3(env_dir / 'af3_runtime', data_dir / 'af3_weights', settings)
         from gpcr_pipeline.boltz import Boltz
-        predictor = Boltz(env_dir / 'boltz_env', settings)
+        # A local Boltz cache next to the environments (RunPod setup) is used when present.
+        local_cache = env_dir / 'boltz-cache'
+        predictor = Boltz(env_dir / 'boltz_env', settings, local_cache if (local_cache / 'mols').exists() else None)
         if predictor.name != name:
             raise ValueError(f'{name} in run_config.json does not match boltz_model={settings.boltz_model}.')
         return predictor

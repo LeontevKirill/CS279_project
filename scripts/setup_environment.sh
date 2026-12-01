@@ -43,14 +43,36 @@ python -m pip install -e ".[affinity]"
 if [ "$REQUIRE_GPU" = 1 ]; then GPU_CHECK=True; else GPU_CHECK=False; fi
 python -c "from gpcr_pipeline.setup_af3 import install; install('$ENV_DIR/af3_runtime', '$DATA_DIR/af3_weights', require_gpu=$GPU_CHECK)"
 python -c "from gpcr_pipeline import setup_boltz; setup_boltz.install('$ENV_DIR/boltz_env')"
-# Boltz-1 and Boltz-2 weights and CCD data, into the cache the predictions use
-# (cache_dir/boltz), so no prediction downloads them.
+# Boltz-1 and Boltz-2 weights and CCD data. Downloads go to DATA_DIR/cache/boltz once.
+# With a separate ENV_DIR (RunPod), Boltz's cache is ENV_DIR/boltz-cache on the local disk:
+# links to the downloaded files plus the CCD molecules unpacked locally, because unpacking
+# tens of thousands of small files onto a network volume is very slow. An empty "mols"
+# folder in the download store stops Boltz from unpacking there.
 "$ENV_DIR/boltz_env/bin/python" -c "
+import tarfile
 from pathlib import Path
 from boltz.main import download_boltz1, download_boltz2
-cache = Path('$DATA_DIR/cache/boltz')
-cache.mkdir(parents=True, exist_ok=True)
-download_boltz1(cache)
-download_boltz2(cache)
+store = Path('$DATA_DIR/cache/boltz')
+store.mkdir(parents=True, exist_ok=True)
+split = Path('$ENV_DIR').resolve() != Path('$DATA_DIR').resolve()
+if split:
+    (store / 'mols').mkdir(exist_ok=True)
+download_boltz1(store)
+download_boltz2(store)
+if split:
+    local = Path('$ENV_DIR/boltz-cache')
+    local.mkdir(parents=True, exist_ok=True)
+    for name in ('ccd.pkl', 'boltz1_conf.ckpt', 'boltz2_conf.ckpt', 'boltz2_aff.ckpt', 'mols.tar'):
+        link = local / name
+        if not link.exists():
+            link.symlink_to(store / name)
+    if not (local / 'mols').exists():
+        print('Unpacking the Boltz CCD molecules to the local disk', flush=True)
+        partial = local / 'mols.partial'
+        partial.mkdir(exist_ok=True)
+        with tarfile.open(store / 'mols.tar') as archive:
+            archive.extractall(partial)
+        (partial / 'mols').rename(local / 'mols')
+        partial.rmdir()
 "
 echo "Setup finished: environments in $ENV_DIR, weights and caches in $DATA_DIR"

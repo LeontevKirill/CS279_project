@@ -111,11 +111,13 @@ MODEL_NAMES = {'boltz1': 'Boltz-1', 'boltz2': 'Boltz-2'}
 class Boltz:
     """Boltz predictor; `settings.boltz_model` selects Boltz-1 or Boltz-2 from the same package."""
 
-    def __init__(self, environment_dir: Path, settings: PipelineSettings):
+    def __init__(self, environment_dir: Path, settings: PipelineSettings, cache_dir: Path | None = None):
+        """cache_dir: Boltz's weights and CCD data (default: settings.cache_dir / 'boltz')."""
         if settings.boltz_model not in MODEL_NAMES:
             raise ValueError(f'boltz_model must be one of {sorted(MODEL_NAMES)}.')
         self.executable = Path(environment_dir).resolve() / 'bin' / 'boltz'
         self.settings = settings
+        self.cache_dir = Path(cache_dir).resolve() if cache_dir else settings.cache_dir.resolve() / 'boltz'
         self.name = MODEL_NAMES[settings.boltz_model]
 
     def _compute_capability(self) -> float:
@@ -127,7 +129,7 @@ class Boltz:
         settings = self.settings
         if settings.boltz_msa_rows < 1:
             raise ValueError('boltz_msa_rows must be positive.')
-        options = ['--model', settings.boltz_model, '--cache', str(settings.cache_dir.resolve() / 'boltz'),
+        options = ['--model', settings.boltz_model, '--cache', str(self.cache_dir),
                    '--recycling_steps', str(settings.num_recycles),
                    '--sampling_steps', str(SAMPLING_STEPS),
                    '--diffusion_samples', str(settings.num_diffusion_samples),

@@ -34,11 +34,22 @@ HOST = 'login.farmshare.stanford.edu'
 SSH_OPTIONS = ['-o', 'ServerAliveInterval=60', '-o', 'ServerAliveCountMax=30']
 
 
+STRUCTURE_SUFFIXES = {'.cif', '.mmcif', '.pdb', '.ent'}
+
+
 def structure_files(patterns):
+    """Files, wildcards, or folders (every .cif/.mmcif/.pdb/.ent file directly inside)."""
     files = []
     for pattern in patterns:
         matches = glob.glob(pattern)  # PowerShell and cmd do not expand wildcards.
-        files.extend(Path(match) for match in (matches or [pattern]))
+        for match in (matches or [pattern]):
+            path = Path(match)
+            if path.is_dir():
+                files.extend(sorted(p for p in path.iterdir() if p.suffix.lower() in STRUCTURE_SUFFIXES))
+            else:
+                files.append(path)
+    if not files:
+        raise SystemExit('No structure files found.')
     missing = [str(path) for path in files if not path.is_file()]
     if missing:
         raise SystemExit(f'Structure files not found: {", ".join(missing)}')
