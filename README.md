@@ -123,6 +123,46 @@ The steps it automates, for running by hand on FarmShare:
    ```
    The OnDemand Files app can also download it.
 
+## Run on RunPod (rented GPU, command line)
+
+The same pipeline runs on a rented GPU pod without a queue. `scripts/run_local.py`
+runs on the pod: prepare, every prediction task (one structure with one predictor) with
+one task per GPU at a time, then the analysis and zips. `scripts/runpod.py` runs on your
+PC: upload, start, progress, download. Sign-in uses an SSH key, with no password or Duo.
+
+1. **SSH key** (once, PowerShell on your PC): `ssh-keygen -t ed25519`, then paste the
+   contents of `C:\Users\<you>\.ssh\id_ed25519.pub` into RunPod: Settings, SSH Public Keys.
+2. **Network volume** (once): create one of about 100 GB in a datacenter that has the
+   GPU you want. Environments, weights, and results live there and survive stopping
+   or deleting pods.
+3. **Pod:** deploy a GPU pod (A100 80 GB for cost, H100 for speed) from a PyTorch
+   template (Ubuntu, CUDA 12), with the network volume mounted at `/workspace`. In the
+   console, Connect shows "SSH over exposed TCP": an IP address and a port.
+4. **One-time setup on the pod** (about 20-40 minutes):
+   ```text
+   ssh root@<ip> -p <port>
+   cd /workspace && git clone https://github.com/LeontevKirill/CS279_project.git
+   bash /workspace/CS279_project/runpod/setup.sh
+   exit
+   ```
+5. **Run from your PC** (PowerShell, project folder):
+   ```text
+   python scripts/runpod.py run path\to\*.cif --host <ip> --port <port>
+   python scripts/runpod.py run path\to\*.cif --host <ip> --port <port> --boltz-model boltz2
+   ```
+   It uploads the structures, starts the run in the background on the pod, prints one
+   line per finished or failed task, and downloads `results\<run>_results.zip` when the
+   analysis is done. Options it does not know go to `prepare`, as for FarmShare. If the
+   window closes, the run continues; `python scripts/runpod.py fetch <run> --host <ip>
+   --port <port>` waits and downloads. Running `run` again with `--name <run>` resumes
+   a run: finished tasks are skipped and failed ones are retried.
+6. **Stop the pod** in the RunPod console when done; it bills while running.
+
+A pod with several GPUs runs that many tasks at once. On A100 and H100 GPUs, AF3 uses
+its flash attention (`af3_attention="auto"`) and Boltz uses its cuEquivariance kernels;
+other GPUs use the plain implementations. Results are the same up to rounding.
+The one-time setup steps are shared with FarmShare in `scripts/setup_environment.sh`.
+
 ## GPU memory
 
 Three settings bound AF3 memory use. They use AF3's native sharding, chunking,

@@ -46,10 +46,22 @@ class AlphaFold3:
         if not 0 < settings.gpu_memory_fraction <= 1:
             raise ValueError('GPU memory fraction must be in (0, 1].')
 
-    def _environment(self):
+    @staticmethod
+    def _compute_capability():
         result = subprocess.run(['nvidia-smi', '--query-gpu=compute_cap', '--format=csv,noheader'],
                                 check=True, capture_output=True, text=True)
-        capability = min(float(line) for line in result.stdout.splitlines() if line.strip())
+        return min(float(line) for line in result.stdout.splitlines() if line.strip())
+
+    def attention_implementation(self, capability: float) -> str:
+        """AF3 flash attention (triton) on A100 (8.0) and H100/H200 (9.x); plain XLA elsewhere."""
+        choice = self.settings.af3_attention
+        if choice not in ('auto', 'xla', 'triton'):
+            raise ValueError("af3_attention must be 'auto', 'xla', or 'triton'.")
+        if choice != 'auto':
+            return choice
+        return 'triton' if capability == 8.0 or 9.0 <= capability < 10.0 else 'xla'
+
+    def _environment(self, capability):
         environment = os.environ.copy()
         flags = ['--xla_gpu_enable_triton_gemm=false']
         if capability < 8.0:
@@ -64,7 +76,9 @@ class AlphaFold3:
         script = self.runtime_dir / 'run_alphafold.py'
         if not script.exists() or not (self.weights_dir / 'af3.bin.zst').exists():
             raise FileNotFoundError('Run the AF3 installation cell first. Official AF3 weights are required.')
-        environment = self._environment()
+        capability = self._compute_capability()
+        environment = self._environment(capability)
+        attention = self.attention_implementation(capability)
         output_dir = Path(output_dir).resolve()
         output_dir.mkdir(parents=True, exist_ok=True)
         if (output_dir / case.job_name).exists():
@@ -84,7 +98,7 @@ class AlphaFold3:
                    f'--output_dir={output_dir}',
                    f'--cache_dir={self.settings.cache_dir.resolve() / "af3"}',
                    '--jax_backend=gpu',
-                   '--flash_attention_implementation=xla',
+                   f'--flash_attention_implementation={attention}',
                    f'--num_recycles={self.settings.num_recycles}',
                    f'--num_diffusion_samples={self.settings.num_diffusion_samples}',
                    f'--max_template_date={self.settings.max_template_date or datetime.date.today().isoformat()}',
