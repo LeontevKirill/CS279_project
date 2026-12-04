@@ -1,0 +1,248 @@
+% =====================================================================
+%  CS 279 Final Project Report: template
+%
+%  Requirements from the handout (CS279_Final_Project_2026.pdf):
+%   * Due Friday, December 4, 2026, 11:59 PM. No late days.
+%   * Individual project: 2-4 pages of text. Figures, charts, tables,
+%     references and contributions do not count toward the limit.
+%   * 12 pt font, double spacing, 1-inch margins (set below).
+%   * Sections: Introduction, Background, Methods, Results and Analysis,
+%     Contributions (groups only), References, plus "AI Use" if AI tools
+%     were used.
+%   * AI POLICY: all report text must be written by you. No AI tools may
+%     write any part of it. Every section below contains only headings,
+%     comments and placeholders.
+%   * Submit as writeup.pdf (Gradescope "Final Project Writeup"). Code
+%     and data go in code.zip with run instructions
+%     (Gradescope "Final Project Code and Data").
+%
+%  Placeholders: \placeholder{...} prints red text so you can see what
+%  is still missing. Set \showplaceholdersfalse before the final build
+%  to hide any that are left (better: delete them all).
+% =====================================================================
+
+\documentclass[12pt,letterpaper]{article}
+
+% ---- Required formatting --------------------------------------------
+\usepackage[margin=1in]{geometry}      % 1-inch margins
+\usepackage{setspace}
+\doublespacing                         % double spaced
+
+% ---- Packages --------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}                  % \toprule, \midrule, \bottomrule
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{siunitx}                   % \SI{2.1}{\angstrom}, aligned numbers
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}                % multi-panel figures
+\usepackage{float}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+
+\graphicspath{{figures/}}              % put figure files in Latex/figures/
+\sisetup{detect-all}
+
+% Floats (figures/tables) single spaced; they do not count toward pages.
+\captionsetup{font={small,singlespacing}}
+\newcommand{\Ang}{\,\text{\AA}}        % angstrom unit after a number
+
+% ---- Placeholders ----------------------------------------------------
+\newif\ifshowplaceholders
+\showplaceholderstrue                  % set \showplaceholdersfalse to hide
+\newcommand{\placeholder}[1]{\ifshowplaceholders{\color{red}[#1]}\fi}
+% Grey box that stands in for a missing figure file.
+\newcommand{\figurebox}[2][0.9\linewidth]{%
+  \ifshowplaceholders\fbox{\parbox[c][5cm][c]{#1}{\centering\color{gray}#2}}\fi}
+
+% =====================================================================
+\title{\placeholder{Descriptive project title}}
+\author{\placeholder{Full name} \\ \placeholder{SUNet ID} \\
+        CS 279, Autumn 2026}
+\date{December 4, 2026}
+
+\begin{document}
+\maketitle
+
+% ---------------------------------------------------------------------
+\section{Introduction}
+% Handout: "Identify the problem you wish to solve and the scope of your
+% project."
+% Checklist:
+%  - What question does the project ask?
+%  - Scope: which models, which receptors/cases, which metrics.
+%  - What the reader will find in the report (results in one or two
+%    sentences).
+\placeholder{Introduction}
+
+% ---------------------------------------------------------------------
+\section{Background}
+% Handout: "why is it important and what techniques have people used to
+% solve it?" If the project builds on a published study, cite it here.
+% Checklist:
+%  - Why GPCR structures and G-protein complexes matter.
+%  - Experimental methods (cryo-EM, X-ray) and their limits.
+%  - Structure prediction approaches: AF3 \cite{abramson2024af3},
+%    Boltz-1/Boltz-2 \cite{wohlwend2024boltz1,passaro2025boltz2},
+%    earlier work on GPCR states \cite{heo2022gpcr,delalamo2022sampling}.
+%  - Training-data leakage and why post-cutoff structures matter.
+\placeholder{Background}
+
+% ---------------------------------------------------------------------
+\section{Methods}
+% Handout: "Describe how you went about solving (or trying to solve) the
+% problem." Starter code must be cited here: give the source and say what
+% you changed or added (subsection below).
+
+\subsection{Benchmark set}
+% Checklist: selection criteria (GPCRdb \cite{gpcrdb2023}, RCSB PDB
+% \cite{rcsb2023}, release dates vs. training cutoffs), ligand and
+% no-ligand cases, removed entries and why. Table~\ref{tab:benchmark}.
+\placeholder{Benchmark set}
+
+\subsection{Structure prediction}
+% Checklist: AF3 and Boltz versions and settings (samples, MSA source
+% \cite{mirdita2022colabfold}, templates off, seeds), hardware.
+\placeholder{Structure prediction}
+
+\subsection{Evaluation metrics}
+% Checklist: residue mapping to UniProt \cite{uniprot2023}, superposition
+% \cite{kabsch1976}, each RMSD column, interface definition (cutoff,
+% consensus), PRODIGY binding energy \cite{xue2016prodigy,vangone2015contacts}.
+% Equations can go here, e.g.
+% \begin{equation}
+%   \mathrm{RMSD} = \sqrt{\frac{1}{N}\sum_{i=1}^{N}\lVert \mathbf{x}_i - \mathbf{y}_i \rVert^2}
+% \end{equation}
+\placeholder{Evaluation metrics}
+
+\subsection{Implementation and starter code}
+% Handout: for each piece of starter code give its source and state what
+% you changed or added (also put this in a comment at the top of each
+% file). Candidates to list:
+%  - AlphaFold 3 (sokrypton fork) \cite{af3fork}, weights \cite{abramson2024af3}
+%  - Boltz \cite{boltzgithub}
+%  - PRODIGY \cite{xue2016prodigy}, GEMMI \cite{wojdyr2022gemmi}
+%  - ColabFold MMseqs2 server \cite{mirdita2022colabfold}
+%  - Your own code: repository \cite{projectrepo}
+\placeholder{Implementation and starter code}
+
+% ---------------------------------------------------------------------
+\section{Results and Analysis}
+% Handout (both project types): explain how the project fits into the
+% larger context of the class and computational/structural biology.
+%
+% Using existing software, answer:
+%  - What do the packages do, and how? Other approaches? Tradeoffs? Why
+%    this one?
+%  - What were the results?
+%  - Are they reasonable / physically realistic / match intuition?
+%  - What did you learn?
+%  - Next steps?
+%
+% Implementation, answer:
+%  - Major design decisions.
+%  - Challenges encountered.
+%  - How well does the implementation work?
+%  - What did you learn? Takeaways?
+%  - Next steps?
+%
+% If a method did not "work": explain what you did, how you evaluated it,
+% why it may have failed, and what you would try next.
+
+\subsection{\placeholder{Subsection title}}
+\placeholder{Results}
+
+\subsection{\placeholder{Subsection title}}
+\placeholder{Results}
+
+\subsection{Discussion}
+\placeholder{Discussion}
+
+\subsection{Next steps}
+\placeholder{Next steps}
+
+% ---------------------------------------------------------------------
+%  Figures and tables (do not count toward the page limit)
+% ---------------------------------------------------------------------
+
+\begin{table}[tbp]
+  \centering
+  \caption{\placeholder{Caption}}
+  \label{tab:benchmark}
+  \small
+  \begin{tabular}{llllc}
+    \toprule
+    Receptor & Case & PDB & Contents & Released \\
+    \midrule
+    \placeholder{} & & & & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[tbp]
+  \centering
+  \caption{\placeholder{Caption}}
+  \label{tab:rmsd}
+  \small
+  % Columns follow dataset.csv; values in angstroms, energies in kcal/mol.
+  \begin{tabular}{l l S[table-format=2.2] S[table-format=2.2]
+                  S[table-format=2.2] S[table-format=2.2]}
+    \toprule
+    & & \multicolumn{2}{c}{AF3} & \multicolumn{2}{c}{Boltz-2} \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}
+    {Metric} & {Case} & {Median} & {Mean} & {Median} & {Mean} \\
+    \midrule
+    {\placeholder{}} & & & & & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[tbp]
+  \centering
+  \figurebox{Figure 1: replace with \texttt{\textbackslash includegraphics[width=\textbackslash linewidth]\{fig1.pdf\}}}
+  \caption{\placeholder{Caption}}
+  \label{fig:overview}
+\end{figure}
+
+\begin{figure}[tbp]
+  \centering
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \figurebox[\linewidth]{Panel A}
+    \caption{\placeholder{Panel caption}}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \figurebox[\linewidth]{Panel B}
+    \caption{\placeholder{Panel caption}}
+  \end{subfigure}
+  \caption{\placeholder{Caption}}
+  \label{fig:comparison}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section*{Contributions}
+% Required for groups only. For an individual project you can delete this
+% section or state that all work was done by you.
+\placeholder{Contributions}
+
+% ---------------------------------------------------------------------
+\section*{AI Use}
+% Required if AI tools were used. Explain what they were used for (e.g.
+% code, running jobs, finding structures). The text of the report itself
+% must be written by you.
+\placeholder{AI Use}
+
+% ---------------------------------------------------------------------
+%  References: every paper, dataset and software package you used.
+%  Only cited entries from references.bib are printed.
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}
