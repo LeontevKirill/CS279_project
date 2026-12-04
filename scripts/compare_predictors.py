@@ -36,15 +36,24 @@ def main():
     parser.add_argument('--bin-width', type=float, default=1.0, help='Bin width in the column unit (default 1).')
     parser.add_argument('--minus', default=None, metavar='COLUMN',
                         help='Plot --column minus this column, e.g. predicted minus experimental energy.')
+    parser.add_argument('--divide', default=None, metavar='COLUMN',
+                        help='Plot --column divided by this column (signs kept), e.g. predicted / experimental.')
     parser.add_argument('--label', default=None, help='x-axis label (default: the column name).')
     parser.add_argument('--exclude-file', default=str(ROOT / 'benchmark' / 'excluded_cases.csv'),
                         help='CSV with pdb_id and reason columns; "none" keeps every case.')
     args = parser.parse_args()
 
     data = pd.read_csv(args.dataset)
-    for column in filter(None, (args.column, args.minus)):
+    for column in filter(None, (args.column, args.minus, args.divide)):
         if column not in data.columns:
             raise SystemExit(f'No column {column}. Columns: {", ".join(data.columns)}')
+    if args.minus and args.divide:
+        raise SystemExit('Use --minus or --divide, not both.')
+    if args.divide:
+        name = f'{args.column}_over_{args.divide}'
+        data[name] = data[args.column] / data[args.divide]
+        UNITS[name] = ''
+        args.column = name
     if args.minus:
         name = f'{args.column}_minus_{args.minus}'
         data[name] = data[args.column] - data[args.minus]
@@ -78,12 +87,12 @@ def main():
         median = np.median(v)
         axis.axvline(median, color='black', linestyle='--', linewidth=1)
         right_half = median > (bins[0] + bins[-1]) / 2
-        axis.text(median, 1.0, f' median {median:.2f} {unit} ' if right_half else f' median {median:.2f} {unit}',
+        axis.text(median, 1.0, f' median {median:.2f} {unit} '.replace('  ', ' ') if right_half else f' median {median:.2f} {unit}'.rstrip(),
                   transform=axis.get_xaxis_transform(), va='top', ha='right' if right_half else 'left', fontsize=8)
         total = len(v) + missing
         axis.set_title(f'{predictor} (n = {len(v)}' + (f' of {total} cases)' if missing else ')'),
                        fontsize=10, loc='left')
-        axis.set_xlabel(f'{args.label or args.column} ({unit})', fontsize=9)
+        axis.set_xlabel(f'{args.label or args.column}' + (f' ({unit})' if unit else ''), fontsize=9)
         axis.spines[['top', 'right']].set_visible(False)
         axis.tick_params(labelsize=8)
         axis.grid(axis='y', color='#E3E7EA', linewidth=0.6)
