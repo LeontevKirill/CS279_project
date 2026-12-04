@@ -64,6 +64,19 @@ def _uniprot_positions(block):
     return result
 
 
+def _one_letter(name):
+    """One-letter code of a polymer residue; X for residues without one.
+
+    Modified amino acids get their parent's letter (MSE -> M). Terminal caps such as NH2
+    (C-terminal amide of peptide hormones) or ACE have no one-letter code and become X, so
+    the sequence keeps the deposited numbering. Caps have no UniProt position, so they never
+    enter the receptor metrics.
+    """
+    residue = gemmi.find_tabulated_residue(name)
+    code = residue.one_letter_code.strip() if residue is not None else ''
+    return code.upper() if code else 'X'
+
+
 def _residue_atoms(residue):
     # Select one alternate conformer for the whole residue; retain shared atoms.
     occupancies = {}
@@ -139,7 +152,7 @@ def load_structure(path: Path, model_index: int = 0, *, entity_id: str | None = 
                     raise ValueError(f"Missing label_seq_id for {sub}:{residue.seqid} in {path}")
                 if sub not in proteins:
                     monomers = list(entity.full_sequence)
-                    sequence = ''.join(gemmi.find_tabulated_residue(name).one_letter_code.upper() for name in monomers)
+                    sequence = ''.join(_one_letter(name) for name in monomers)
                     if not sequence or not set(sequence) <= set('ACDEFGHIKLMNPQRSTVWYX'):
                         raise ValueError(f"Unsupported protein sequence for chain {sub} in {path}")
                     proteins[sub] = Protein(sub, chain.name, entity.name, descriptions.get(entity.name, sub),
