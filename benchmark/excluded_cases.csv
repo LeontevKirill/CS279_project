@@ -1,3 +1,6 @@
 pdb_id,reason
 25IK,G-alpha (Gs-mini-Gq chimera) not recognised as a G protein and left out of the prediction input
 8XOF,G-alpha (named 'G protein subunit q') not recognised as a G protein and left out of the prediction input
+9P0M,bound chemokine CXCL11 left out of the prediction input
+8H0P,bound peptide agonist NMB30 left out of the prediction input (states run)
+9M1O,bound peptide agonist neuropeptide FF left out of the prediction input (states run)
