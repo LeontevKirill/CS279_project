@@ -4,14 +4,16 @@
     python scripts/download_structures.py --out benchmark/structures
 
 Reads the pdb_id column of the list, downloads https://files.rcsb.org/download/<ID>.cif
-into --out, and skips files that are already there. Uses only the Python standard library.
+into --out, and skips files that are already there. Uses requests, whose certificate
+bundle (certifi) works on Windows Pythons where urllib cannot verify the RCSB certificate.
 """
 
 import argparse
 import csv
 from pathlib import Path
 import time
-import urllib.request
+
+import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,7 +35,9 @@ def main():
         partial = target.with_suffix('.part')
         for attempt in range(3):
             try:
-                urllib.request.urlretrieve(f'https://files.rcsb.org/download/{pdb_id}.cif', partial)
+                response = requests.get(f'https://files.rcsb.org/download/{pdb_id}.cif', timeout=120)
+                response.raise_for_status()
+                partial.write_bytes(response.content)
                 partial.replace(target)
                 print(f'[{number}/{len(ids)}] {pdb_id}: downloaded ({target.stat().st_size // 1024} KB)')
                 break
