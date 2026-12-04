@@ -70,7 +70,8 @@ def main():
         axis.axvline(median, color='black', linestyle='--', linewidth=1)
         axis.text(median, 1.0, f' median {median:.2f} {unit}', transform=axis.get_xaxis_transform(),
                   va='top', ha='left', fontsize=8)
-        axis.set_title(f'{predictor} (n = {len(v)}' + (f', {missing} missing)' if missing else ')'),
+        total = len(v) + missing
+        axis.set_title(f'{predictor} (n = {len(v)}' + (f' of {total} cases)' if missing else ')'),
                        fontsize=10, loc='left')
         axis.set_xlabel(f'{args.column} ({unit})', fontsize=9)
         axis.spines[['top', 'right']].set_visible(False)
