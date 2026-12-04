@@ -1,0 +1,25 @@
+receptor,gpcrdb_entry,case,pdb_id,contents,note
+GPR84,gpr84_human,closed,9WIJ,receptor + GLPG1205 (NAM),open state already in gpcr_benchmark.csv (8J19; 8J1A)
+CXCR3,cxcr3_human,closed,8K2W,receptor + antagonist,open state already in gpcr_benchmark.csv (8HNM; 9P0M)
+GPR6,gpr6_human,open,8TYW,receptor + Gs,
+GPR6,gpr6_human,closed,8T1V,receptor + inverse agonist,X-ray
+ADORA3,aa3r_human,open,8X17,receptor + Gi + Cl-IB-MECA,
+ADORA3,aa3r_human,closed,9EHS,receptor + antagonist,
+ADRA1A,ada1a_human,open,8THK,receptor + G protein + agonist,
+ADRA1A,ada1a_human,closed,9M4Q,receptor + doxazosin,
+HRH4,hrh4_human,open,8YN9,receptor + Gi + histamine,
+HRH4,hrh4_human,closed,9JG1,receptor + adriforant,
+MCHR1,mchr1_human,open,8WWH,receptor + Gi,
+MCHR1,mchr1_human,closed,8YNS,receptor + antagonist,
+NMBR,nmbr_human,open,8H0P,receptor + Gq + NMB30 peptide,peptide agonist is left out of the prediction
+NMBR,nmbr_human,closed,9JF4,receptor + PD 168368,
+NPFF2,npff2_human,open,9M1O,receptor + Gi + NPFF peptide,peptide agonist is left out of the prediction
+NPFF2,npff2_human,closed,9JG0,receptor,
+FZD1,fzd1_human,open,8J9N,receptor + G protein,
+FZD1,fzd1_human,closed,8J9O,receptor,
+ADGRE5,agre5_human,open,8IKL,receptor (7TM subunit) + G13,
+ADGRE5,agre5_human,closed,8IKJ,receptor (with GAIN domain),constructs differ; only shared natural residues are compared
+OPN1SW,opsb_human,open,8Y02,receptor + Gi + all-trans-retinal,retinal is covalently bound in the experiment
+OPN1SW,opsb_human,closed,9QP4,receptor + all-trans-retinal,
+OPN1MW,opsg_human,open,8Y01,receptor + Gi + all-trans-retinal,retinal is covalently bound in the experiment
+OPN1MW,opsg_human,closed,9I3T,receptor + all-trans-retinal,
