@@ -37,7 +37,7 @@ def main():
     parser.add_argument('--minus', default=None, metavar='COLUMN',
                         help='Plot --column minus this column, e.g. predicted minus experimental energy.')
     parser.add_argument('--relative-to', default=None, metavar='COLUMN',
-                        help='Plot (--column - COLUMN) / COLUMN in percent, signs kept, e.g. the predicted '
+                        help='Plot (--column - COLUMN) / COLUMN as a fraction, signs kept, e.g. the predicted '
                              'energy relative to the experimental one.')
     parser.add_argument('--label', default=None, help='x-axis label (default: the column name).')
     parser.add_argument('--exclude-file', default=str(ROOT / 'benchmark' / 'excluded_cases.csv'),
@@ -52,8 +52,8 @@ def main():
         raise SystemExit('Use --minus or --relative-to, not both.')
     if args.relative_to:
         name = f'{args.column}_relative_to_{args.relative_to}'
-        data[name] = 100 * (data[args.column] - data[args.relative_to]) / data[args.relative_to]
-        UNITS[name] = '%'
+        data[name] = (data[args.column] - data[args.relative_to]) / data[args.relative_to]
+        UNITS[name] = ''
         args.column = name
     if args.minus:
         name = f'{args.column}_minus_{args.minus}'
