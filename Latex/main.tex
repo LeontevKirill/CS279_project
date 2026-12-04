@@ -62,10 +62,10 @@
   \ifshowplaceholders\fbox{\parbox[c][5cm][c]{#1}{\centering\color{gray}#2}}\fi}
 
 % =====================================================================
-\title{\placeholder{Descriptive project title}}
-\author{\placeholder{Full name} \\ \placeholder{SUNet ID} \\
+\title{Performance comparison of AlphaFold3 and Boltz-2 models on a task of GPCR structure prediction}
+\author{Kirill Leontev \\ SUNet ID: leontev \\
         CS 279, Autumn 2026}
-\date{December 4, 2026}
+\date{}
 
 \begin{document}
 \maketitle
@@ -79,8 +79,7 @@
 %  - Scope: which models, which receptors/cases, which metrics.
 %  - What the reader will find in the report (results in one or two
 %    sentences).
-\placeholder{Introduction}
-
+The main goal of this project is to compare performance of 2 structure prediction models: AlphaFold3 and Boltz-2 on a data set of G-protein coupled receptors. As metrics, we use RMSD to the experimental structures, as well as PRODIGY software to estimate difference in affinity of Receptor - G-protein bonding between predicted and experimantal structures. 
 % ---------------------------------------------------------------------
 \section{Background}
 % Handout: "why is it important and what techniques have people used to
@@ -92,25 +91,33 @@
 %    Boltz-1/Boltz-2 \cite{wohlwend2024boltz1,passaro2025boltz2},
 %    earlier work on GPCR states \cite{heo2022gpcr,delalamo2022sampling}.
 %  - Training-data leakage and why post-cutoff structures matter.
-\placeholder{Background}
+GPCR play an important role in humans, allowing for a wide range of cell responses to external inputs. An important feature of these receptors is that they change their structure depending on ligands bonding to it, commonly having open(high binding affinity to a G-protein) and closed(low binding affinity to a G-protein) states.
 
+
+[What have other people done??]
+With the rise of structure prediction models, it is important to understand if these model can accurately predict both states of GCPR, which are closed and open states. Most experimental structures in the database are of open receptors, so it could be the case that these model would be unable to predict closed structures, thus making them less useful in applications that study receptor affinity to G-proteins depending on closed/open states. 
 % ---------------------------------------------------------------------
 \section{Methods}
 % Handout: "Describe how you went about solving (or trying to solve) the
 % problem." Starter code must be cited here: give the source and say what
 % you changed or added (subsection below).
-
+\subsection{Models}
+For the comparison I took 2 models: AlphaFold3 and Boltz-2. For this project I decided to exclude templates from model inputs, simulating predictions of de novo protein sequences. 
 \subsection{Benchmark set}
 % Checklist: selection criteria (GPCRdb \cite{gpcrdb2023}, RCSB PDB
 % \cite{rcsb2023}, release dates vs. training cutoffs), ligand and
 % no-ligand cases, removed entries and why. Table~\ref{tab:benchmark}.
-\placeholder{Benchmark set}
+For the benchmark, I have picked 34 different receptors and chose 2 different experimental structures for each from GPCRdb, trying to find ones with different bindings, ideally having one open and one closed states. It was important to pick ones that were released after training cutoffs of both models. In total I got receptors
+
+[HERE I list how many of which structures I have]
+
 
 \subsection{Structure prediction}
 % Checklist: AF3 and Boltz versions and settings (samples, MSA source
 % \cite{mirdita2022colabfold}, templates off, seeds), hardware.
-\placeholder{Structure prediction}
+[Claude fill in technical details]
 
+I have decided to run predictions on native sequences, removing all supporting experimental additions, performed in the experiments to stabilize proteins.
 \subsection{Evaluation metrics}
 % Checklist: residue mapping to UniProt \cite{uniprot2023}, superposition
 % \cite{kabsch1976}, each RMSD column, interface definition (cutoff,
@@ -119,9 +126,20 @@
 % \begin{equation}
 %   \mathrm{RMSD} = \sqrt{\frac{1}{N}\sum_{i=1}^{N}\lVert \mathbf{x}_i - \mathbf{y}_i \rVert^2}
 % \end{equation}
-\placeholder{Evaluation metrics}
+After performing predictions, for each receptor I have identified residues that form an interface that binds to the G-protein.
 
-\subsection{Implementation and starter code}
+I have computed several values to test performance:
+
+\begin{enumerate}
+    \item Total RMSD comparing Predicted and Experimental structure
+    \item RMSD comparing receptor backbone only
+    \item RMSD comparing ligands, with receptors aligned
+    \item RMSD comparing G-proteins, with receptors aligned
+    \item RMSD of receptor-protein interface, with full receptors aligned
+    \item RMSD of receptor-protein interface, with interfaces aligned
+    \item Binding energy of receptor and G-protein, predicted by PRODIGY.
+\end{enumerate}
+\subsection{Implementation}
 % Handout: for each piece of starter code give its source and state what
 % you changed or added (also put this in a comment at the top of each
 % file). Candidates to list:
@@ -130,7 +148,7 @@
 %  - PRODIGY \cite{xue2016prodigy}, GEMMI \cite{wojdyr2022gemmi}
 %  - ColabFold MMseqs2 server \cite{mirdita2022colabfold}
 %  - Your own code: repository \cite{projectrepo}
-\placeholder{Implementation and starter code}
+I have implemented a pipeline that allows me to predict a given list structures and then perform analysis on them. The main computationally intensive tasks where performed on rented GPUs from the website Runpod [add a link to it]. All code was is kept on the GitHub Repository [add a link to it]. 
 
 % ---------------------------------------------------------------------
 \section{Results and Analysis}
@@ -155,94 +173,40 @@
 % If a method did not "work": explain what you did, how you evaluated it,
 % why it may have failed, and what you would try next.
 
-\subsection{\placeholder{Subsection title}}
-\placeholder{Results}
+\subsection{General discussion}
+In general we found out that AF3 is better at predicting whole complexes by RMSD metric with median being [AF3 median], compared to [Boltz-3 median], though some outliers happen with both models. For receptors [Claude put in receptors], ATP position was predicted in the wrong pocket, resulting in high RMSD [put in RMSD]. This suggests that predictions cannot be taken for granted and need evaluation before use. 
 
-\subsection{\placeholder{Subsection title}}
-\placeholder{Results}
+\subsection{Interface and affinity}
+Surprisingly, models predict interfaces just as well as they predict the whole structure, again with AF3 being slightly better. This is a positive result telling that they can succesfully predict changes in structures depending on the other molecules and that training data did not bias it t predict towards one state. 
+
+As for affinity predictions, Boltz-2 predicts structures with lower binding energy than AF3, and does worse in general than AF3. Also, for structures [Write down structures] Boltz-2 predicted worse, having deviation [paste the number] compared to AF3 [paste the number for AF3].
 
 \subsection{Discussion}
-\placeholder{Discussion}
+In conclusion, I can say that both tools are extremely accurate and AF3 generally performs better than Boltz-2 in every metric I considered. But both have artefacts and wrong predictions for some proteins, which tells us that these predictions should be considered as the first input/sample and should be experimentally verified. 
 
 \subsection{Next steps}
-\placeholder{Next steps}
+For future study, One could
+\begin{enumerate}
+    \item Perform larger scale benchmark using the same pipeline, as this project's data was very restricted
+    \item Perform case by case study of prediction outliers to pinpoint major problems of each model
+    \item test these predictors on de novo proteins
+\end{enumerate}
 
 % ---------------------------------------------------------------------
 %  Figures and tables (do not count toward the page limit)
 % ---------------------------------------------------------------------
-
-\begin{table}[tbp]
-  \centering
-  \caption{\placeholder{Caption}}
-  \label{tab:benchmark}
-  \small
-  \begin{tabular}{llllc}
-    \toprule
-    Receptor & Case & PDB & Contents & Released \\
-    \midrule
-    \placeholder{} & & & & \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\begin{table}[tbp]
-  \centering
-  \caption{\placeholder{Caption}}
-  \label{tab:rmsd}
-  \small
-  % Columns follow dataset.csv; values in angstroms, energies in kcal/mol.
-  \begin{tabular}{l l S[table-format=2.2] S[table-format=2.2]
-                  S[table-format=2.2] S[table-format=2.2]}
-    \toprule
-    & & \multicolumn{2}{c}{AF3} & \multicolumn{2}{c}{Boltz-2} \\
-    \cmidrule(lr){3-4}\cmidrule(lr){5-6}
-    {Metric} & {Case} & {Median} & {Mean} & {Median} & {Mean} \\
-    \midrule
-    {\placeholder{}} & & & & & \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\begin{figure}[tbp]
-  \centering
-  \figurebox{Figure 1: replace with \texttt{\textbackslash includegraphics[width=\textbackslash linewidth]\{fig1.pdf\}}}
-  \caption{\placeholder{Caption}}
-  \label{fig:overview}
-\end{figure}
-
-\begin{figure}[tbp]
-  \centering
-  \begin{subfigure}[t]{0.48\linewidth}
-    \centering
-    \figurebox[\linewidth]{Panel A}
-    \caption{\placeholder{Panel caption}}
-  \end{subfigure}\hfill
-  \begin{subfigure}[t]{0.48\linewidth}
-    \centering
-    \figurebox[\linewidth]{Panel B}
-    \caption{\placeholder{Panel caption}}
-  \end{subfigure}
-  \caption{\placeholder{Caption}}
-  \label{fig:comparison}
-\end{figure}
-
 % ---------------------------------------------------------------------
-\section*{Contributions}
-% Required for groups only. For an individual project you can delete this
-% section or state that all work was done by you.
-\placeholder{Contributions}
-
 % ---------------------------------------------------------------------
 \section*{AI Use}
 % Required if AI tools were used. Explain what they were used for (e.g.
 % code, running jobs, finding structures). The text of the report itself
 % must be written by you.
-\placeholder{AI Use}
+All code was done with the help of code agent Claude Opus 5.5, Some search task were also done using agents. 
 
 % ---------------------------------------------------------------------
 %  References: every paper, dataset and software package you used.
 %  Only cited entries from references.bib are printed.
 \bibliographystyle{unsrtnat}
 \bibliography{references}
-
+[add references]
 \end{document}
