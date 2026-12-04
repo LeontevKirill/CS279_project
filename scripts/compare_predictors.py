@@ -7,6 +7,10 @@ Reads dataset.csv from a run, keeps the prediction rows (not the Experiment rows
 one panel per predictor with the same bins and axes so the panels can be compared directly.
 Each panel marks the median. Writes <column>_by_predictor.png and .pdf into --out and prints
 summary statistics for each predictor.
+
+Cases listed in --exclude-file (default benchmark/excluded_cases.csv: pdb_id, reason) are
+left out, e.g. cases whose prediction input was wrong because of a pipeline problem. The
+excluded cases and reasons are printed. Pass --exclude-file none to keep every case.
 """
 
 import argparse
@@ -30,11 +34,21 @@ def main():
     parser.add_argument('--column', required=True)
     parser.add_argument('--out', type=Path, default=ROOT / 'Latex' / 'figures')
     parser.add_argument('--bin-width', type=float, default=1.0, help='Bin width in the column unit (default 1).')
+    parser.add_argument('--exclude-file', default=str(ROOT / 'benchmark' / 'excluded_cases.csv'),
+                        help='CSV with pdb_id and reason columns; "none" keeps every case.')
     args = parser.parse_args()
 
     data = pd.read_csv(args.dataset)
     if args.column not in data.columns:
         raise SystemExit(f'No column {args.column}. Columns: {", ".join(data.columns)}')
+    data['pdb_id'] = data.experimental_structure_url.str.rsplit('/', n=1).str[-1].str.upper()
+    if args.exclude_file.lower() != 'none':
+        excluded = pd.read_csv(args.exclude_file)
+        excluded['pdb_id'] = excluded.pdb_id.str.upper()
+        present = excluded[excluded.pdb_id.isin(data.pdb_id)]
+        for row in present.itertuples():
+            print(f'Excluded {row.pdb_id}: {row.reason}')
+        data = data[~data.pdb_id.isin(excluded.pdb_id)]
     predictions = data[data.predictor != 'Experiment']
     predictors = [p for p in ('AF3', 'Boltz-1', 'Boltz-2') if p in set(predictions.predictor)]
     values = {p: predictions.loc[predictions.predictor == p, args.column].dropna().to_numpy() for p in predictors}
