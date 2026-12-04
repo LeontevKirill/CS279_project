@@ -79,7 +79,7 @@
 %  - Scope: which models, which receptors/cases, which metrics.
 %  - What the reader will find in the report (results in one or two
 %    sentences).
-The main goal of this project is to compare performance of 2 structure prediction models: AlphaFold3 and Boltz-2 on a data set of G-protein coupled receptors. As metrics, we use RMSD to the experimental structures, as well as PRODIGY software to estimate difference in affinity of Receptor - G-protein bonding between predicted and experimantal structures. 
+The main goal of this project is to compare performance of 2 structure prediction models: AlphaFold3 \cite{abramson2024af3} and Boltz-2 \cite{passaro2025boltz2} on a data set of G-protein coupled receptors. As metrics, we use RMSD to the experimental structures, as well as PRODIGY software \cite{xue2016prodigy} to estimate difference in affinity of Receptor - G-protein bonding between predicted and experimantal structures. 
 % ---------------------------------------------------------------------
 \section{Background}
 % Handout: "why is it important and what techniques have people used to
@@ -107,15 +107,19 @@ For the comparison I took 2 models: AlphaFold3 and Boltz-2. For this project I d
 % Checklist: selection criteria (GPCRdb \cite{gpcrdb2023}, RCSB PDB
 % \cite{rcsb2023}, release dates vs. training cutoffs), ligand and
 % no-ligand cases, removed entries and why. Table~\ref{tab:benchmark}.
-For the benchmark, I have picked 34 different receptors and chose 2 different experimental structures for each from GPCRdb, trying to find ones with different bindings, ideally having one open and one closed states. It was important to pick ones that were released after training cutoffs of both models. In total I got receptors
+For the benchmark, I have picked 34 different receptors and chose 2 different experimental structures for each from GPCRdb \cite{gpcrdb2023}, trying to find ones with different bindings, ideally having one open and one closed states. It was important to pick ones that were released after training cutoffs of both models. In total I got receptors
 
-[HERE I list how many of which structures I have]
+\begin{itemize}
+    \item Benchmark set (\Cref{tab:benchmark}): 19 receptors, 38 structures: 19 receptor + G protein + ligand, 17 receptor + G protein, 2 receptor only.
+    \item Open/closed set (\Cref{tab:states}): 13 receptors, 22 structures: 11 open (G-protein-bound), 11 closed (nothing bound, or an antagonist, inverse agonist or negative allosteric modulator).
+    \item Excluded from all comparisons (\Cref{tab:excluded}): 25IK, 8XOF, 9P0M (benchmark set); 8H0P, 9M1O (open/closed set).
+\end{itemize}
 
 
 \subsection{Structure prediction}
 % Checklist: AF3 and Boltz versions and settings (samples, MSA source
 % \cite{mirdita2022colabfold}, templates off, seeds), hardware.
-[Claude fill in technical details]
+Settings: \Cref{tab:settings}.
 
 I have decided to run predictions on native sequences, removing all supporting experimental additions, performed in the experiments to stabilize proteins.
 \subsection{Evaluation metrics}
@@ -148,7 +152,7 @@ I have computed several values to test performance:
 %  - PRODIGY \cite{xue2016prodigy}, GEMMI \cite{wojdyr2022gemmi}
 %  - ColabFold MMseqs2 server \cite{mirdita2022colabfold}
 %  - Your own code: repository \cite{projectrepo}
-I have implemented a pipeline that allows me to predict a given list structures and then perform analysis on them. The main computationally intensive tasks where performed on rented GPUs from the website Runpod [add a link to it]. All code was is kept on the GitHub Repository [add a link to it]. 
+I have implemented a pipeline that allows me to predict a given list structures and then perform analysis on them. The main computationally intensive tasks where performed on rented GPUs from the website Runpod (\url{https://www.runpod.io}) \cite{runpod}. All code was is kept on the GitHub Repository (\url{https://github.com/LeontevKirill/CS279_project}) \cite{projectrepo}.
 
 % ---------------------------------------------------------------------
 \section{Results and Analysis}
@@ -174,12 +178,12 @@ I have implemented a pipeline that allows me to predict a given list structures 
 % why it may have failed, and what you would try next.
 
 \subsection{General discussion}
-In general we found out that AF3 is better at predicting whole complexes by RMSD metric with median being [AF3 median], compared to [Boltz-3 median], though some outliers happen with both models. For receptors [Claude put in receptors], ATP position was predicted in the wrong pocket, resulting in high RMSD [put in RMSD]. This suggests that predictions cannot be taken for granted and need evaluation before use. 
+In general we found out that AF3 is better at predicting whole complexes by RMSD metric with median being 1.98\Ang{} (\Cref{fig:rmsd_total}, \Cref{tab:summary}), compared to 2.17\Ang{}, though some outliers happen with both models. For receptors P2RY2 (9K20), ATP position was predicted in the wrong pocket, resulting in high RMSD 7.79\Ang{} (AF3) and 7.81\Ang{} (Boltz-2) total; 80.5\Ang{} (AF3) and 81.5\Ang{} (Boltz-2) ligand (\Cref{fig:rmsd_ligand}). This suggests that predictions cannot be taken for granted and need evaluation before use. 
 
 \subsection{Interface and affinity}
 Surprisingly, models predict interfaces just as well as they predict the whole structure, again with AF3 being slightly better. This is a positive result telling that they can succesfully predict changes in structures depending on the other molecules and that training data did not bias it t predict towards one state. 
 
-As for affinity predictions, Boltz-2 predicts structures with lower binding energy than AF3, and does worse in general than AF3. Also, for structures [Write down structures] Boltz-2 predicted worse, having deviation [paste the number] compared to AF3 [paste the number for AF3].
+As for affinity predictions, Boltz-2 predicts structures with lower binding energy than AF3, and does worse in general than AF3. Also, for structures GPR132 8HVI and 8HQE Boltz-2 predicted worse, having deviation $-1.35$ and $-0.56$ compared to AF3 $-0.45$ and $-0.21$ (\Cref{fig:dg_relative}).
 
 \subsection{Discussion}
 In conclusion, I can say that both tools are extremely accurate and AF3 generally performs better than Boltz-2 in every metric I considered. But both have artefacts and wrong predictions for some proteins, which tells us that these predictions should be considered as the first input/sample and should be experimentally verified. 
@@ -206,7 +210,233 @@ All code was done with the help of code agent Claude Opus 5.5, Some search task 
 % ---------------------------------------------------------------------
 %  References: every paper, dataset and software package you used.
 %  Only cited entries from references.bib are printed.
+% Software and data used but not cited in the text above (printed in the list).
+\nocite{af3fork,boltzgithub,mirdita2022colabfold,rcsb2023,uniprot2023,wojdyr2022gemmi,kabsch1976,vangone2015contacts,virtanen2020scipy}
 \bibliographystyle{unsrtnat}
 \bibliography{references}
-[add references]
+
+% ---------------------------------------------------------------------
+%  Tables and figures (do not count toward the page limit)
+% ---------------------------------------------------------------------
+\clearpage
+\section*{Tables and figures}
+% ---- Table: prediction settings
+\begin{table}[p]
+  \centering
+  \caption{Structure prediction and analysis settings.}
+  \label{tab:settings}
+  \footnotesize
+  \begin{tabular}{lp{10.5cm}}
+    \toprule
+    Setting & Value \\
+    \midrule
+    AlphaFold3 & \texttt{alphafold3-open} 3.1.5 (sokrypton fork \cite{af3fork}), DeepMind AF3 weights \cite{abramson2024af3} \\
+    Boltz-2 & \texttt{boltz} 2.2.1, model \texttt{boltz2} \cite{passaro2025boltz2,boltzgithub} \\
+    Templates & none (\texttt{max\_templates} = 0) \\
+    MSAs & ColabFold MMseqs2 server \cite{mirdita2022colabfold}; unpaired mode \texttt{env} (UniRef + environmental databases), paired mode \texttt{pairgreedy-env}; one MSA set per case, used by both models; Boltz-2 MSA depth limit 1024 rows \\
+    Seeds / samples / recycles & 1 seed, 2 diffusion samples per seed, 10 recycles (both models) \\
+    Model selection & highest AF3 \texttt{ranking\_score}; highest Boltz-2 \texttt{confidence\_score} (experimental structure never used) \\
+    Input chains & receptor chain (deposited construct sequence), G-protein chains ($\alpha$, $\beta$, $\gamma$), study ligand(s) as CCD codes \\
+    Left out of input & antibody fragments, nanobodies, scFv16, other proteins; lipids, detergents, ions, glycans, buffer molecules; water \\
+    Scored receptor residues & UniProt-mapped natural residues only \cite{uniprot2023} (no tags, fusion proteins or mutated positions) \\
+    RMSD atoms & backbone N, C$\alpha$, C, O; ligand heavy atoms; optimal superposition \cite{kabsch1976} \\
+    Interface definition & receptor residues with a heavy atom within 10\Ang{} of the G protein in $\geq 80\%$ of the receptor's G-protein-bound experimental structures \\
+    Binding energy & PRODIGY \cite{xue2016prodigy,vangone2015contacts} (\texttt{prodigy-prot} 2.5.1), 25\,$^\circ$C, on heavy atoms resolved in both structures \\
+    Software & gemmi 0.7.4 \cite{wojdyr2022gemmi}, Biopython 1.86, NumPy 2.5.5, SciPy (Wilcoxon test) \cite{virtanen2020scipy} \\
+    Hardware & RunPod \cite{runpod} GPU pod, 2 GPUs \placeholder{GPU model}; about 4 min per prediction \\
+    Data & experimental structures: RCSB PDB \cite{rcsb2023}; receptor selection: GPCRdb \cite{gpcrdb2023} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ---- Table: benchmark set
+\begin{table}[p]
+  \centering
+  \caption{Benchmark set (19 receptors, 38 structures) and status of each case.}
+  \label{tab:benchmark}
+  \footnotesize
+  \begin{tabular}{lllp{7.2cm}l}
+    \toprule
+    Receptor & Case & PDB & Contents & Status \\
+    \midrule
+    GPR84 & ligand & 8J19 & receptor + Gi + 6-nonylpyridine-2,4-diol & analyzed \\
+    GPR84 & no-ligand & 8J1A & receptor + Gi & analyzed \\
+    GPR132 & ligand & 8HVI & receptor + G protein + NOX-6-7 & analyzed \\
+    GPR132 & no-ligand & 8HQE & receptor + G protein & analyzed \\
+    FFAR2 & ligand & 9CM3 & receptor + G protein + synthetic agonist + ago-PAM & no Boltz-2 prediction \\
+    FFAR2 & no-ligand & 8J23 & receptor + G protein & analyzed \\
+    CCR8 & ligand & 8KFX & receptor + G protein + small-molecule agonist & analyzed \\
+    CCR8 & no-ligand & 8XML & receptor + G protein & analyzed \\
+    GPR4 & ligand & 9JCO & receptor + G protein + lysophosphatidylcholine (PAM) & no Boltz-2 prediction \\
+    GPR4 & no-ligand & 8Z9O & receptor + G protein & analyzed \\
+    PTGDR & ligand & 8ZVZ & receptor + G protein + synthetic agonist & no Boltz-2 prediction \\
+    PTGDR & no-ligand & 9EI5 & receptor only & analyzed \\
+    BRS3 & ligand & 9K07 & receptor + G protein + DSO-5a & no Boltz-2 prediction \\
+    BRS3 & no-ligand & 9LWP & receptor + G protein & analyzed \\
+    P2RY2 & ligand & 9K20 & receptor + G protein + ATP & analyzed \\
+    P2RY2 & no-ligand & 9K25 & receptor + G protein & analyzed \\
+    TAAR1 & ligand & 8W88 & receptor + G protein + ulotaront & analyzed \\
+    TAAR1 & no-ligand & 8ZSJ & receptor + G protein & analyzed \\
+    HCAR1 & ligand & 8Z87 & receptor + G protein + synthetic agonist & no Boltz-2 prediction \\
+    HCAR1 & no-ligand & 8Z8B & receptor + G protein & analyzed \\
+    HCAR3 & ligand & 8JEI & receptor + G protein + synthetic agonist & analyzed \\
+    HCAR3 & no-ligand & 9JIC & receptor + G protein & analyzed \\
+    GPR3 & ligand & 8X2K & receptor + G protein + N-oleoylethanolamide & analyzed \\
+    GPR3 & no-ligand & 9LYB & receptor + G protein & analyzed \\
+    CXCR3 & ligand & 8HNM & receptor + G protein + small-molecule agonist & analyzed \\
+    CXCR3 & no-ligand & 9P0M & receptor + G protein & excluded \\
+    MAS1 & ligand & 9JLC & receptor + G protein + AVE 0991 & no Boltz-2 prediction \\
+    MAS1 & no-ligand & 25IK & receptor + G protein & excluded \\
+    OXGR1 & ligand & 9VUS & receptor + G protein + alpha-ketoglutarate & analysis failed \\
+    OXGR1 & no-ligand & 9VO2 & receptor + G protein & analyzed \\
+    GPR55 & ligand & 9GE2 & receptor + G protein + synthetic agonist & no Boltz-2 prediction \\
+    GPR55 & no-ligand & 9IY8 & receptor + G protein & analyzed \\
+    P2RY14 & ligand & 9J0B & receptor + G protein + UDP-glucose & analyzed \\
+    P2RY14 & no-ligand & 9J05 & receptor only & analyzed \\
+    GPR101 & ligand & 8W8R & receptor + G protein + AA-14 & analyzed \\
+    GPR101 & no-ligand & 8W8Q & receptor + G protein & analyzed \\
+    GPER1 & ligand & 8XOF & receptor + G protein + Lys05 & excluded \\
+    GPER1 & no-ligand & 8XOG & receptor + G protein & analyzed \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ---- Table: open/closed set
+\begin{table}[p]
+  \centering
+  \caption{Open/closed benchmark set (13 receptors, 22 structures).}
+  \label{tab:states}
+  \footnotesize
+  \begin{tabular}{lllp{7.5cm}}
+    \toprule
+    Receptor & State & PDB & Contents \\
+    \midrule
+    GPR84 & closed & 9WIJ & receptor + GLPG1205 (NAM) \\
+    GPR6 & open & 8TYW & receptor + Gs \\
+    GPR6 & closed & 8T1V & receptor + inverse agonist \\
+    ADORA3 & open & 8X17 & receptor + Gi + Cl-IB-MECA \\
+    ADORA3 & closed & 9EHS & receptor + antagonist \\
+    ADRA1A & open & 8THK & receptor + G protein + agonist \\
+    ADRA1A & closed & 9M4Q & receptor + doxazosin \\
+    HRH4 & open & 8YN9 & receptor + Gi + histamine \\
+    HRH4 & closed & 9JG1 & receptor + adriforant \\
+    MCHR1 & open & 8WWH & receptor + Gi \\
+    NMBR & open & 8H0P & receptor + Gq + NMB30 peptide \\
+    NMBR & closed & 9JF4 & receptor + PD 168368 \\
+    NPFF2 & open & 9M1O & receptor + Gi + NPFF peptide \\
+    NPFF2 & closed & 9JG0 & receptor \\
+    FZD1 & open & 8J9N & receptor + G protein \\
+    FZD1 & closed & 8J9O & receptor \\
+    ADGRE5 & open & 8IKL & receptor (7TM subunit) + G13 \\
+    ADGRE5 & closed & 8IKJ & receptor (with GAIN domain) \\
+    OPN1SW & open & 8Y02 & receptor + Gi + all-trans-retinal \\
+    OPN1SW & closed & 9QP4 & receptor + all-trans-retinal \\
+    OPN1MW & open & 8Y01 & receptor + Gi + all-trans-retinal \\
+    OPN1MW & closed & 9I3T & receptor + all-trans-retinal \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ---- Table: excluded
+\begin{table}[p]
+  \centering
+  \caption{Excluded cases.}
+  \label{tab:excluded}
+  \footnotesize
+  \begin{tabular}{lp{11cm}}
+    \toprule
+    PDB & Reason \\
+    \midrule
+    25IK & G-alpha (Gs-mini-Gq chimera) not recognised as a G protein and left out of the prediction input \\
+    8XOF & G-alpha (named 'G protein subunit q') not recognised as a G protein and left out of the prediction input \\
+    9P0M & bound chemokine CXCL11 left out of the prediction input \\
+    8H0P & bound peptide agonist NMB30 left out of the prediction input (states run) \\
+    9M1O & bound peptide agonist neuropeptide FF left out of the prediction input (states run) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ---- Table: summary
+\begin{table}[p]
+  \centering
+  \caption{Summary statistics per metric, AF3 vs.\ Boltz-2 (excluded cases removed).}
+  \label{tab:summary}
+  \footnotesize
+  \begin{tabular}{lcccccc}
+    \toprule
+    & & \multicolumn{2}{c}{AF3} & \multicolumn{2}{c}{Boltz-2} & \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}
+    Metric & $n$ & Median & Mean & Median & Mean & AF3 better$^{a}$ ($p^{b}$) \\
+    \midrule
+    Total RMSD (\AA) & 27 & 1.98 & 2.28 & 2.17 & 3.03 & 21/27 (0.0006) \\
+    Receptor RMSD (\AA) & 27 & 1.40 & 1.64 & 1.57 & 2.01 & 22/27 (0.0006) \\
+    Ligand RMSD, receptor-aligned (\AA) & 10 & 6.16 & 15.15 & 9.13 & 27.59 & 8/10 (0.11) \\
+    G-protein RMSD, receptor-aligned (\AA) & 25 & 4.81 & 5.02 & 4.81 & 6.13 & 15/25 (0.25) \\
+    Interface RMSD, receptor-aligned (\AA) & 27 & 1.36 & 1.34 & 1.33 & 1.78 & 21/27 (0.0022) \\
+    Interface RMSD, interface-aligned (\AA) & 27 & 1.10 & 1.17 & 1.23 & 1.39 & 21/27 (0.0055) \\
+    $\Delta G_\text{pred}-\Delta G_\text{exp}$ (kcal/mol) & 25 & $-$0.13 & $-$0.18 & $-$0.42 & $-$1.01 & 16/25 (0.063) \\
+    $(\Delta G_\text{pred}-\Delta G_\text{exp})/|\Delta G_\text{exp}|$ & 25 & $-$0.01 & $-$0.03 & $-$0.04 & $-$0.12 & 16/25 (0.063) \\
+    \bottomrule
+  \end{tabular}\\[2pt]
+  \raggedright\scriptsize $^{a}$ cases with the lower value for AF3 (lower absolute value for the two $\Delta G$ rows). $^{b}$ two-sided Wilcoxon signed-rank test, paired cases.
+\end{table}
+
+% ---- Figures
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{rmsd_total_by_predictor.pdf}
+  \caption{Total RMSD (receptor and G-protein backbone plus ligand heavy atoms). AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
+  \label{fig:rmsd_total}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{rmsd_receptor_by_predictor.pdf}
+  \caption{Receptor backbone RMSD (natural residues). AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
+  \label{fig:rmsd_receptor}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{rmsd_ligands_receptor_aligned_by_predictor.pdf}
+  \caption{Ligand heavy-atom RMSD after receptor alignment (ligand cases only). AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
+  \label{fig:rmsd_ligand}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{rmsd_proteins_receptor_aligned_by_predictor.pdf}
+  \caption{G-protein backbone RMSD after receptor alignment. AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
+  \label{fig:rmsd_gprotein}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{rmsd_interface_receptor_aligned_by_predictor.pdf}
+  \caption{Receptor G-protein interface RMSD after alignment on the whole receptor. AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
+  \label{fig:rmsd_interface_receptor}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{rmsd_interface_interface_aligned_by_predictor.pdf}
+  \caption{Receptor G-protein interface RMSD after alignment on the interface residues. AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
+  \label{fig:rmsd_interface_interface}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{binding_energy_difference_by_predictor.pdf}
+  \caption{PRODIGY binding energy, $\Delta G_\text{pred} - \Delta G_\text{exp}$ (kcal/mol). AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
+  \label{fig:dg_difference}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{binding_energy_relative_by_predictor.pdf}
+  \caption{PRODIGY binding energy, $(\Delta G_\text{pred} - \Delta G_\text{exp}) / |\Delta G_\text{exp}|$. AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
+  \label{fig:dg_relative}
+\end{figure}
+
+\clearpage
 \end{document}
