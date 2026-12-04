@@ -13,6 +13,40 @@ def _category_rows(block, prefix):
     return [dict(zip(category, values)) for values in zip(*category.values())]
 
 
+def _clean_sequence(text):
+    return ''.join((text or '').split()).strip(';').upper()
+
+
+def _gapped_pairs(block, entity_id, reference, begin, end, db_begin, db_end):
+    """Residue pairs (entity position, UniProt position) for an alignment with gaps.
+
+    The entity segment begin..end is aligned to the UniProt segment db_begin..db_end, taken
+    from the deposited reference sequence (_struct_ref.pdbx_seq_one_letter_code, which starts
+    at pdbx_align_begin). Only identical aligned residues are mapped. Returns [] when the file
+    has no reference sequence.
+    """
+    entity_sequence = next((_clean_sequence(row.get('pdbx_seq_one_letter_code_can'))
+                            for row in _category_rows(block, '_entity_poly.')
+                            if row.get('entity_id') == entity_id), '')
+    reference_sequence = _clean_sequence(reference.get('pdbx_seq_one_letter_code'))
+    try:
+        reference_start = int(reference.get('pdbx_align_begin'))
+    except (TypeError, ValueError):
+        return []
+    query = entity_sequence[begin - 1:end]
+    target = reference_sequence[db_begin - reference_start:db_end - reference_start + 1]
+    if not query or not target or '?' in target:
+        return []
+    alignment = gemmi.align_string_sequences(list(query), list(target), [])
+    pairs, position, db_position = [], begin, db_begin
+    for a, b in zip(alignment.add_gaps(query, 1), alignment.add_gaps(target, 2)):
+        if a != '-' and b != '-' and a == b:
+            pairs.append((position, db_position))
+        position += a != '-'
+        db_position += b != '-'
+    return pairs
+
+
 def _uniprot_positions(block):
     """Map entity sequence positions to UniProt positions from the deposited alignment.
 
@@ -33,17 +67,18 @@ def _uniprot_positions(block):
             db_begin, db_end = int(row['db_align_beg']), int(row['db_align_end'])
         except (KeyError, TypeError, ValueError):
             continue
-        if end - begin != db_end - db_begin:
-            # An alignment with internal insertions or deletions (e.g. engineered mini-G
-            # proteins) has no residue-by-residue mapping here; its positions stay unmapped.
-            # Only receptor chains need the mapping, and unmapped receptor positions count
-            # as non-natural (left out of the receptor metrics).
-            continue
         accession = row.get('pdbx_db_accession') or reference['pdbx_db_accession']
-        positions = result.setdefault(reference['entity_id'], {})
-        for offset in range(end - begin + 1):
-            positions[begin + offset] = (accession, db_begin + offset)
-        alignments[row.get('align_id')] = reference['entity_id']
+        entity_id = reference['entity_id']
+        if end - begin == db_end - db_begin:
+            pairs = [(begin + offset, db_begin + offset) for offset in range(end - begin + 1)]
+        else:
+            # Internal insertions or deletions (e.g. a receptor with a shortened loop, or a
+            # mini-G protein): align the segment to the deposited UniProt sequence.
+            pairs = _gapped_pairs(block, entity_id, reference, begin, end, db_begin, db_end)
+        positions = result.setdefault(entity_id, {})
+        for position, db_position in pairs:
+            positions[position] = (accession, db_position)
+        alignments[row.get('align_id')] = entity_id
     for row in _category_rows(block, '_struct_ref_seq_dif.'):
         native, observed = row.get('db_mon_id'), row.get('mon_id')
         if not native or native == observed:
