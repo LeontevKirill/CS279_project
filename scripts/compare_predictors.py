@@ -36,23 +36,24 @@ def main():
     parser.add_argument('--bin-width', type=float, default=1.0, help='Bin width in the column unit (default 1).')
     parser.add_argument('--minus', default=None, metavar='COLUMN',
                         help='Plot --column minus this column, e.g. predicted minus experimental energy.')
-    parser.add_argument('--divide', default=None, metavar='COLUMN',
-                        help='Plot --column divided by this column (signs kept), e.g. predicted / experimental.')
+    parser.add_argument('--relative-to', default=None, metavar='COLUMN',
+                        help='Plot (--column - COLUMN) / COLUMN in percent, signs kept, e.g. the predicted '
+                             'energy relative to the experimental one.')
     parser.add_argument('--label', default=None, help='x-axis label (default: the column name).')
     parser.add_argument('--exclude-file', default=str(ROOT / 'benchmark' / 'excluded_cases.csv'),
                         help='CSV with pdb_id and reason columns; "none" keeps every case.')
     args = parser.parse_args()
 
     data = pd.read_csv(args.dataset)
-    for column in filter(None, (args.column, args.minus, args.divide)):
+    for column in filter(None, (args.column, args.minus, args.relative_to)):
         if column not in data.columns:
             raise SystemExit(f'No column {column}. Columns: {", ".join(data.columns)}')
-    if args.minus and args.divide:
-        raise SystemExit('Use --minus or --divide, not both.')
-    if args.divide:
-        name = f'{args.column}_over_{args.divide}'
-        data[name] = data[args.column] / data[args.divide]
-        UNITS[name] = ''
+    if args.minus and args.relative_to:
+        raise SystemExit('Use --minus or --relative-to, not both.')
+    if args.relative_to:
+        name = f'{args.column}_relative_to_{args.relative_to}'
+        data[name] = 100 * (data[args.column] - data[args.relative_to]) / data[args.relative_to]
+        UNITS[name] = '%'
         args.column = name
     if args.minus:
         name = f'{args.column}_minus_{args.minus}'
