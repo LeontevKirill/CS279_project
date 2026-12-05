@@ -149,7 +149,7 @@ I have implemented a pipeline that allows me to predict a given list structures 
 % why it may have failed, and what you would try next.
 
 \subsection{General discussion}
-In general we found out that AF3 is better at predicting whole complexes by RMSD metric with median being 1.98\Ang{} (\Cref{fig:rmsd_total}, \Cref{tab:summary}), compared to 2.17\Ang{}, though some outliers happen with both models. For receptors P2RY2 (9K20), ATP position was predicted in the wrong pocket, resulting in high RMSD 7.79\Ang{} (AF3) and 7.81\Ang{} (Boltz-2) total; 80.5\Ang{} (AF3) and 81.5\Ang{} (Boltz-2) ligand (\Cref{fig:rmsd_ligand}). This suggests that predictions cannot be taken for granted and need evaluation before use. 
+In general we found out that AF3 is better at predicting whole complexes by RMSD metric with median being 1.94\Ang{} (\Cref{fig:rmsd_total}, \Cref{tab:summary}), compared to 2.13\Ang{}, though some outliers happen with both models. For receptors P2RY2 (9K20), ATP position was predicted in the wrong pocket, resulting in high RMSD 7.79\Ang{} (AF3) and 7.81\Ang{} (Boltz-2) total; 80.5\Ang{} (AF3) and 81.5\Ang{} (Boltz-2) ligand (\Cref{fig:rmsd_ligand}). This suggests that predictions cannot be taken for granted and need evaluation before use. 
 
 \subsection{Interface and affinity}
 Surprisingly, models predict interfaces just as well as they predict the whole structure, again with AF3 being slightly better. This is a positive result telling that they can succesfully predict changes in structures depending on the other molecules and that training data did not bias it t predict towards one state. 
