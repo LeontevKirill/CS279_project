@@ -42,6 +42,10 @@
 \usepackage{caption}
 \usepackage{subcaption}                % multi-panel figures
 \usepackage{float}
+\usepackage{etoolbox}
+% [H] floats bypass setspace, so make tables and figures single spaced explicitly.
+\AtBeginEnvironment{table}{\singlespacing}
+\AtBeginEnvironment{figure}{\singlespacing}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[hidelinks]{hyperref}
 \usepackage{cleveref}
@@ -189,7 +193,7 @@ All code was done with the help of code agent Claude Opus 5.5, Some search task 
 \clearpage
 \section*{Tables and figures}
 % ---- Table: prediction settings
-\begin{table}[p]
+\begin{table}[H]
   \centering
   \caption{Structure prediction and analysis settings.}
   \label{tab:settings}
@@ -209,8 +213,9 @@ All code was done with the help of code agent Claude Opus 5.5, Some search task 
   \end{tabular}
 \end{table}
 
+\clearpage
 % ---- Table: benchmark structures
-\begin{table}[p]
+\begin{table}[H]
   \centering
   \caption{Benchmark structures (60).}
   \label{tab:benchmark}
@@ -283,10 +288,12 @@ All code was done with the help of code agent Claude Opus 5.5, Some search task 
     \bottomrule
   \end{tabular}
 \end{table}
+\clearpage
+
 
 
 % ---- Table: summary
-\begin{table}[p]
+\begin{table}[H]
   \centering
   \caption{Summary statistics per metric, AF3 vs.\ Boltz-2.}
   \label{tab:summary}
@@ -310,56 +317,56 @@ All code was done with the help of code agent Claude Opus 5.5, Some search task 
 \end{table}
 
 % ---- Figures
-\begin{figure}[p]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{combined/rmsd_total_by_predictor.pdf}
   \caption{Total RMSD (receptor and G-protein backbone plus ligand heavy atoms). AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
   \label{fig:rmsd_total}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{combined/rmsd_receptor_by_predictor.pdf}
   \caption{Receptor backbone RMSD (natural residues). AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
   \label{fig:rmsd_receptor}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{combined/rmsd_ligands_receptor_aligned_by_predictor.pdf}
   \caption{Ligand heavy-atom RMSD after receptor alignment (ligand cases only). AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
   \label{fig:rmsd_ligand}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{combined/rmsd_proteins_receptor_aligned_by_predictor.pdf}
   \caption{G-protein backbone RMSD after receptor alignment. AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
   \label{fig:rmsd_gprotein}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{combined/rmsd_interface_receptor_aligned_by_predictor.pdf}
   \caption{Receptor G-protein interface RMSD after alignment on the whole receptor. AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
   \label{fig:rmsd_interface_receptor}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{combined/rmsd_interface_interface_aligned_by_predictor.pdf}
   \caption{Receptor G-protein interface RMSD after alignment on the interface residues. AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
   \label{fig:rmsd_interface_interface}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{combined/binding_energy_difference_by_predictor.pdf}
   \caption{PRODIGY binding energy, $\Delta G_\text{pred} - \Delta G_\text{exp}$ (kcal/mol). AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
   \label{fig:dg_difference}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{combined/binding_energy_relative_by_predictor.pdf}
   \caption{PRODIGY binding energy, $(\Delta G_\text{pred} - \Delta G_\text{exp}) / |\Delta G_\text{exp}|$. AF3 (left) vs.\ Boltz-2 (right); dashed line: median.}
