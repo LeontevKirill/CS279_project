@@ -84,12 +84,6 @@ The main goal of this project is to compare performance of 2 structure predictio
 \section{Background}
 % Handout: "why is it important and what techniques have people used to
 % solve it?" If the project builds on a published study, cite it here.
-% Checklist:
-%  - Why GPCR structures and G-protein complexes matter.
-%  - Experimental methods (cryo-EM, X-ray) and their limits.
-%  - Structure prediction approaches: AF3 \cite{abramson2024af3},
-%    Boltz-1/Boltz-2 \cite{wohlwend2024boltz1,passaro2025boltz2},
-%    earlier work on GPCR states \cite{heo2022gpcr,delalamo2022sampling}.
 %  - Training-data leakage and why post-cutoff structures matter.
 GPCR play an important role in humans, allowing for a wide range of cell responses to external inputs. An important feature of these receptors is that they change their structure depending on ligands bonding to it, commonly having open(high binding affinity to a G-protein) and closed(low binding affinity to a G-protein) states.
 
@@ -104,32 +98,16 @@ With the rise of structure prediction models, it is important to understand if t
 \subsection{Models}
 For the comparison I took 2 models: AlphaFold3 and Boltz-2. For this project I decided to exclude templates from model inputs, simulating predictions of de novo protein sequences. 
 \subsection{Benchmark set}
-% Checklist: selection criteria (GPCRdb \cite{gpcrdb2023}, RCSB PDB
-% \cite{rcsb2023}, release dates vs. training cutoffs), ligand and
 % no-ligand cases, removed entries and why. Table~\ref{tab:benchmark}.
 For the benchmark, I have picked 34 different receptors and chose 2 different experimental structures for each from GPCRdb \cite{gpcrdb2023}, trying to find ones with different bindings, ideally having one open and one closed states. It was important to pick ones that were released after training cutoffs of both models. In total I got receptors
-
-\begin{itemize}
-    \item Benchmark set (\Cref{tab:benchmark}): 19 receptors, 38 structures: 19 receptor + G protein + ligand, 17 receptor + G protein, 2 receptor only.
-    \item Open/closed set (\Cref{tab:states}): 13 receptors, 22 structures: 11 open (G-protein-bound), 11 closed (nothing bound, or an antagonist, inverse agonist or negative allosteric modulator).
-    \item Excluded from all comparisons (\Cref{tab:excluded}): 25IK, 8XOF, 9P0M (benchmark set); 8H0P, 9M1O (open/closed set).
-\end{itemize}
+[Write just the number of structures I predicted]
 
 
 \subsection{Structure prediction}
-% Checklist: AF3 and Boltz versions and settings (samples, MSA source
-% \cite{mirdita2022colabfold}, templates off, seeds), hardware.
 Settings: \Cref{tab:settings}.
 
 I have decided to run predictions on native sequences, removing all supporting experimental additions, performed in the experiments to stabilize proteins.
 \subsection{Evaluation metrics}
-% Checklist: residue mapping to UniProt \cite{uniprot2023}, superposition
-% \cite{kabsch1976}, each RMSD column, interface definition (cutoff,
-% consensus), PRODIGY binding energy \cite{xue2016prodigy,vangone2015contacts}.
-% Equations can go here, e.g.
-% \begin{equation}
-%   \mathrm{RMSD} = \sqrt{\frac{1}{N}\sum_{i=1}^{N}\lVert \mathbf{x}_i - \mathbf{y}_i \rVert^2}
-% \end{equation}
 After performing predictions, for each receptor I have identified residues that form an interface that binds to the G-protein.
 
 I have computed several values to test performance:
@@ -144,15 +122,8 @@ I have computed several values to test performance:
     \item Binding energy of receptor and G-protein, predicted by PRODIGY.
 \end{enumerate}
 \subsection{Implementation}
-% Handout: for each piece of starter code give its source and state what
-% you changed or added (also put this in a comment at the top of each
-% file). Candidates to list:
-%  - AlphaFold 3 (sokrypton fork) \cite{af3fork}, weights \cite{abramson2024af3}
-%  - Boltz \cite{boltzgithub}
-%  - PRODIGY \cite{xue2016prodigy}, GEMMI \cite{wojdyr2022gemmi}
-%  - ColabFold MMseqs2 server \cite{mirdita2022colabfold}
-%  - Your own code: repository \cite{projectrepo}
-I have implemented a pipeline that allows me to predict a given list structures and then perform analysis on them. The main computationally intensive tasks where performed on rented GPUs from the website Runpod (\url{https://www.runpod.io}) \cite{runpod}. All code was is kept on the GitHub Repository (\url{https://github.com/LeontevKirill/CS279_project}) \cite{projectrepo}.
+
+I have implemented a pipeline that allows me to predict a given list structures and then perform analysis on them. The main computationally intensive tasks where performed on rented GPUs from the website Runpod (\url{https://www.runpod.io}) \cite{runpod}. All code was kept on the GitHub Repository (\url{https://github.com/LeontevKirill/CS279_project}).
 
 % ---------------------------------------------------------------------
 \section{Results and Analysis}
@@ -186,14 +157,14 @@ Surprisingly, models predict interfaces just as well as they predict the whole s
 As for affinity predictions, Boltz-2 predicts structures with lower binding energy than AF3, and does worse in general than AF3. Also, for structures GPR132 8HVI and 8HQE Boltz-2 predicted worse, having deviation $-1.35$ and $-0.56$ compared to AF3 $-0.45$ and $-0.21$ (\Cref{fig:dg_relative}).
 
 \subsection{Discussion}
-In conclusion, I can say that both tools are extremely accurate and AF3 generally performs better than Boltz-2 in every metric I considered. But both have artefacts and wrong predictions for some proteins, which tells us that these predictions should be considered as the first input/sample and should be experimentally verified. 
+In conclusion, I can say that both tools are extremely accurate and AF3 generally performs slightly better than Boltz-2 in every metric I considered. But both have artefacts and wrong predictions for some proteins, which tells us that these predictions should be considered as the first input/sample and should be experimentally verified. 
 
 \subsection{Next steps}
-For future study, One could
+For future study, one could
 \begin{enumerate}
     \item Perform larger scale benchmark using the same pipeline, as this project's data was very restricted
     \item Perform case by case study of prediction outliers to pinpoint major problems of each model
-    \item test these predictors on de novo proteins
+    \item Test these predictors on de novo proteins
 \end{enumerate}
 
 % ---------------------------------------------------------------------
@@ -205,13 +176,10 @@ For future study, One could
 % Required if AI tools were used. Explain what they were used for (e.g.
 % code, running jobs, finding structures). The text of the report itself
 % must be written by you.
-All code was done with the help of code agent Claude Opus 5.5, Some search task were also done using agents. 
+All code was done with the help of code agent Claude Opus 5.5, Some search task were also done using agents.
 
 % ---------------------------------------------------------------------
-%  References: every paper, dataset and software package you used.
-%  Only cited entries from references.bib are printed.
-% Software and data used but not cited in the text above (printed in the list).
-\nocite{af3fork,boltzgithub,mirdita2022colabfold,rcsb2023,uniprot2023,wojdyr2022gemmi,kabsch1976,vangone2015contacts,virtanen2020scipy}
+
 \bibliographystyle{unsrtnat}
 \bibliography{references}
 
@@ -231,20 +199,12 @@ All code was done with the help of code agent Claude Opus 5.5, Some search task 
     Setting & Value \\
     \midrule
     AlphaFold3 & \texttt{alphafold3-open} 3.1.5 (sokrypton fork \cite{af3fork}), DeepMind AF3 weights \cite{abramson2024af3} \\
-    Boltz-2 & \texttt{boltz} 2.2.1, model \texttt{boltz2} \cite{passaro2025boltz2,boltzgithub} \\
-    Templates & none (\texttt{max\_templates} = 0) \\
+    Boltz-2 & \texttt{boltz} 2.2.1, model \texttt{boltz2} \cite{passaro2025boltz2,boltzgithub}\\
     MSAs & ColabFold MMseqs2 server \cite{mirdita2022colabfold}; unpaired mode \texttt{env} (UniRef + environmental databases), paired mode \texttt{pairgreedy-env}; one MSA set per case, used by both models; Boltz-2 MSA depth limit 1024 rows \\
     Seeds / samples / recycles & 1 seed, 2 diffusion samples per seed, 10 recycles (both models) \\
     Model selection & highest AF3 \texttt{ranking\_score}; highest Boltz-2 \texttt{confidence\_score} (experimental structure never used) \\
-    Input chains & receptor chain (deposited construct sequence), G-protein chains ($\alpha$, $\beta$, $\gamma$), study ligand(s) as CCD codes \\
-    Left out of input & antibody fragments, nanobodies, scFv16, other proteins; lipids, detergents, ions, glycans, buffer molecules; water \\
-    Scored receptor residues & UniProt-mapped natural residues only \cite{uniprot2023} (no tags, fusion proteins or mutated positions) \\
-    RMSD atoms & backbone N, C$\alpha$, C, O; ligand heavy atoms; optimal superposition \cite{kabsch1976} \\
-    Interface definition & receptor residues with a heavy atom within 10\Ang{} of the G protein in $\geq 80\%$ of the receptor's G-protein-bound experimental structures \\
-    Binding energy & PRODIGY \cite{xue2016prodigy,vangone2015contacts} (\texttt{prodigy-prot} 2.5.1), 25\,$^\circ$C, on heavy atoms resolved in both structures \\
-    Software & gemmi 0.7.4 \cite{wojdyr2022gemmi}, Biopython 1.86, NumPy 2.5.5, SciPy (Wilcoxon test) \cite{virtanen2020scipy} \\
-    Hardware & RunPod \cite{runpod} GPU pod, 2 GPUs \placeholder{GPU model}; about 4 min per prediction \\
-    Data & experimental structures: RCSB PDB \cite{rcsb2023}; receptor selection: GPCRdb \cite{gpcrdb2023} \\
+    Binding energy & PRODIGY \cite{xue2016prodigy} (\texttt{prodigy-prot} 2.5.1), 25\,$^\circ$C, on heavy atoms resolved in both structures \\
+    Data & experimental structures: RCSB PDB; receptor selection: GPCRdb\\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -337,29 +297,10 @@ All code was done with the help of code agent Claude Opus 5.5, Some search task 
   \end{tabular}
 \end{table}
 
-% ---- Table: excluded
-\begin{table}[p]
-  \centering
-  \caption{Excluded cases.}
-  \label{tab:excluded}
-  \footnotesize
-  \begin{tabular}{lp{11cm}}
-    \toprule
-    PDB & Reason \\
-    \midrule
-    25IK & G-alpha (Gs-mini-Gq chimera) not recognised as a G protein and left out of the prediction input \\
-    8XOF & G-alpha (named 'G protein subunit q') not recognised as a G protein and left out of the prediction input \\
-    9P0M & bound chemokine CXCL11 left out of the prediction input \\
-    8H0P & bound peptide agonist NMB30 left out of the prediction input (states run) \\
-    9M1O & bound peptide agonist neuropeptide FF left out of the prediction input (states run) \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
 % ---- Table: summary
 \begin{table}[p]
   \centering
-  \caption{Summary statistics per metric, AF3 vs.\ Boltz-2 (excluded cases removed).}
+  \caption{Summary statistics per metric, AF3 vs.\ Boltz-2.}
   \label{tab:summary}
   \footnotesize
   \begin{tabular}{lcccccc}
@@ -378,7 +319,6 @@ All code was done with the help of code agent Claude Opus 5.5, Some search task 
     $(\Delta G_\text{pred}-\Delta G_\text{exp})/|\Delta G_\text{exp}|$ & 25 & $-$0.01 & $-$0.03 & $-$0.04 & $-$0.12 & 16/25 (0.063) \\
     \bottomrule
   \end{tabular}\\[2pt]
-  \raggedright\scriptsize $^{a}$ cases with the lower value for AF3 (lower absolute value for the two $\Delta G$ rows). $^{b}$ two-sided Wilcoxon signed-rank test, paired cases.
 \end{table}
 
 % ---- Figures
