@@ -4,7 +4,7 @@
     python scripts/compare_predictors.py dataset.csv --column rmsd_receptor --out Latex/figures
 
 Reads dataset.csv from a run, keeps the prediction rows (not the Experiment rows), and draws
-one panel per predictor with the same bins and axes so the panels can be compared directly.
+one panel per predictor with the same bins (several dataset.csv files are combined) and axes so the panels can be compared directly.
 Each panel marks the median. Writes <column>_by_predictor.png and .pdf into --out and prints
 summary statistics for each predictor.
 
@@ -30,7 +30,7 @@ UNITS = {'binding_energy_experimental': 'kcal/mol', 'binding_energy_predicted': 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('dataset', type=Path, help='dataset.csv of a run')
+    parser.add_argument('dataset', type=Path, nargs='+', help='dataset.csv of one or more runs (rows are combined)')
     parser.add_argument('--column', required=True)
     parser.add_argument('--out', type=Path, default=ROOT / 'Latex' / 'figures')
     parser.add_argument('--bin-width', type=float, default=1.0, help='Bin width in the column unit (default 1).')
@@ -44,7 +44,7 @@ def main():
                         help='CSV with pdb_id and reason columns; "none" keeps every case.')
     args = parser.parse_args()
 
-    data = pd.read_csv(args.dataset)
+    data = pd.concat([pd.read_csv(path) for path in args.dataset], ignore_index=True)
     for column in filter(None, (args.column, args.minus, args.relative_to)):
         if column not in data.columns:
             raise SystemExit(f'No column {column}. Columns: {", ".join(data.columns)}')
