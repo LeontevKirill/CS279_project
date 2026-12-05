@@ -100,7 +100,7 @@ For the comparison I took 2 models: AlphaFold3 and Boltz-2. For this project I d
 \subsection{Benchmark set}
 % no-ligand cases, removed entries and why. Table~\ref{tab:benchmark}.
 For the benchmark, I have picked 34 different receptors and chose 2 different experimental structures for each from GPCRdb \cite{gpcrdb2023}, trying to find ones with different bindings, ideally having one open and one closed states. It was important to pick ones that were released after training cutoffs of both models. In total I got receptors
-[Write just the number of structures I predicted]
+60 structures (\Cref{tab:benchmark}).
 
 
 \subsection{Structure prediction}
@@ -209,93 +209,81 @@ All code was done with the help of code agent Claude Opus 5.5, Some search task 
   \end{tabular}
 \end{table}
 
-% ---- Table: benchmark set
+% ---- Table: benchmark structures
 \begin{table}[p]
   \centering
-  \caption{Benchmark set (19 receptors, 38 structures) and status of each case.}
+  \caption{Benchmark structures (60).}
   \label{tab:benchmark}
-  \footnotesize
-  \begin{tabular}{lllp{7.2cm}l}
+  \scriptsize
+  \renewcommand{\arraystretch}{0.95}
+  \begin{tabular}{lp{11cm}}
     \toprule
-    Receptor & Case & PDB & Contents & Status \\
+    Structure & Contents \\
     \midrule
-    GPR84 & ligand & 8J19 & receptor + Gi + 6-nonylpyridine-2,4-diol & analyzed \\
-    GPR84 & no-ligand & 8J1A & receptor + Gi & analyzed \\
-    GPR132 & ligand & 8HVI & receptor + G protein + NOX-6-7 & analyzed \\
-    GPR132 & no-ligand & 8HQE & receptor + G protein & analyzed \\
-    FFAR2 & ligand & 9CM3 & receptor + G protein + synthetic agonist + ago-PAM & no Boltz-2 prediction \\
-    FFAR2 & no-ligand & 8J23 & receptor + G protein & analyzed \\
-    CCR8 & ligand & 8KFX & receptor + G protein + small-molecule agonist & analyzed \\
-    CCR8 & no-ligand & 8XML & receptor + G protein & analyzed \\
-    GPR4 & ligand & 9JCO & receptor + G protein + lysophosphatidylcholine (PAM) & no Boltz-2 prediction \\
-    GPR4 & no-ligand & 8Z9O & receptor + G protein & analyzed \\
-    PTGDR & ligand & 8ZVZ & receptor + G protein + synthetic agonist & no Boltz-2 prediction \\
-    PTGDR & no-ligand & 9EI5 & receptor only & analyzed \\
-    BRS3 & ligand & 9K07 & receptor + G protein + DSO-5a & no Boltz-2 prediction \\
-    BRS3 & no-ligand & 9LWP & receptor + G protein & analyzed \\
-    P2RY2 & ligand & 9K20 & receptor + G protein + ATP & analyzed \\
-    P2RY2 & no-ligand & 9K25 & receptor + G protein & analyzed \\
-    TAAR1 & ligand & 8W88 & receptor + G protein + ulotaront & analyzed \\
-    TAAR1 & no-ligand & 8ZSJ & receptor + G protein & analyzed \\
-    HCAR1 & ligand & 8Z87 & receptor + G protein + synthetic agonist & no Boltz-2 prediction \\
-    HCAR1 & no-ligand & 8Z8B & receptor + G protein & analyzed \\
-    HCAR3 & ligand & 8JEI & receptor + G protein + synthetic agonist & analyzed \\
-    HCAR3 & no-ligand & 9JIC & receptor + G protein & analyzed \\
-    GPR3 & ligand & 8X2K & receptor + G protein + N-oleoylethanolamide & analyzed \\
-    GPR3 & no-ligand & 9LYB & receptor + G protein & analyzed \\
-    CXCR3 & ligand & 8HNM & receptor + G protein + small-molecule agonist & analyzed \\
-    CXCR3 & no-ligand & 9P0M & receptor + G protein & excluded \\
-    MAS1 & ligand & 9JLC & receptor + G protein + AVE 0991 & no Boltz-2 prediction \\
-    MAS1 & no-ligand & 25IK & receptor + G protein & excluded \\
-    OXGR1 & ligand & 9VUS & receptor + G protein + alpha-ketoglutarate & analysis failed \\
-    OXGR1 & no-ligand & 9VO2 & receptor + G protein & analyzed \\
-    GPR55 & ligand & 9GE2 & receptor + G protein + synthetic agonist & no Boltz-2 prediction \\
-    GPR55 & no-ligand & 9IY8 & receptor + G protein & analyzed \\
-    P2RY14 & ligand & 9J0B & receptor + G protein + UDP-glucose & analyzed \\
-    P2RY14 & no-ligand & 9J05 & receptor only & analyzed \\
-    GPR101 & ligand & 8W8R & receptor + G protein + AA-14 & analyzed \\
-    GPR101 & no-ligand & 8W8Q & receptor + G protein & analyzed \\
-    GPER1 & ligand & 8XOF & receptor + G protein + Lys05 & excluded \\
-    GPER1 & no-ligand & 8XOG & receptor + G protein & analyzed \\
+    8J19 & GPR84 + Gi + 6-nonylpyridine-2,4-diol \\
+    8J1A & GPR84 + Gi \\
+    8HVI & GPR132 + G protein + NOX-6-7 \\
+    8HQE & GPR132 + G protein \\
+    9CM3 & FFAR2 + G protein + synthetic agonist + ago-PAM \\
+    8J23 & FFAR2 + G protein \\
+    8KFX & CCR8 + G protein + small-molecule agonist \\
+    8XML & CCR8 + G protein \\
+    9JCO & GPR4 + G protein + lysophosphatidylcholine (PAM) \\
+    8Z9O & GPR4 + G protein \\
+    8ZVZ & PTGDR + G protein + synthetic agonist \\
+    9EI5 & PTGDR only \\
+    9K07 & BRS3 + G protein + DSO-5a \\
+    9LWP & BRS3 + G protein \\
+    9K20 & P2RY2 + G protein + ATP \\
+    9K25 & P2RY2 + G protein \\
+    8W88 & TAAR1 + G protein + ulotaront \\
+    8ZSJ & TAAR1 + G protein \\
+    8Z87 & HCAR1 + G protein + synthetic agonist \\
+    8Z8B & HCAR1 + G protein \\
+    8JEI & HCAR3 + G protein + synthetic agonist \\
+    9JIC & HCAR3 + G protein \\
+    8X2K & GPR3 + G protein + N-oleoylethanolamide \\
+    9LYB & GPR3 + G protein \\
+    8HNM & CXCR3 + G protein + small-molecule agonist \\
+    9P0M & CXCR3 + G protein \\
+    9JLC & MAS1 + G protein + AVE 0991 \\
+    25IK & MAS1 + G protein \\
+    9VUS & OXGR1 + G protein + alpha-ketoglutarate \\
+    9VO2 & OXGR1 + G protein \\
+    9GE2 & GPR55 + G protein + synthetic agonist \\
+    9IY8 & GPR55 + G protein \\
+    9J0B & P2RY14 + G protein + UDP-glucose \\
+    9J05 & P2RY14 only \\
+    8W8R & GPR101 + G protein + AA-14 \\
+    8W8Q & GPR101 + G protein \\
+    8XOF & GPER1 + G protein + Lys05 \\
+    8XOG & GPER1 + G protein \\
+    9WIJ & GPR84 + GLPG1205 (NAM) \\
+    8TYW & GPR6 + Gs \\
+    8T1V & GPR6 + inverse agonist \\
+    8X17 & ADORA3 + Gi + Cl-IB-MECA \\
+    9EHS & ADORA3 + antagonist \\
+    8THK & ADRA1A + G protein + agonist \\
+    9M4Q & ADRA1A + doxazosin \\
+    8YN9 & HRH4 + Gi + histamine \\
+    9JG1 & HRH4 + adriforant \\
+    8WWH & MCHR1 + Gi \\
+    8H0P & NMBR + Gq + NMB30 peptide \\
+    9JF4 & NMBR + PD 168368 \\
+    9M1O & NPFF2 + Gi + NPFF peptide \\
+    9JG0 & NPFF2 \\
+    8J9N & FZD1 + G protein \\
+    8J9O & FZD1 \\
+    8IKL & ADGRE5 (7TM subunit) + G13 \\
+    8IKJ & ADGRE5 (with GAIN domain) \\
+    8Y02 & OPN1SW + Gi + all-trans-retinal \\
+    9QP4 & OPN1SW + all-trans-retinal \\
+    8Y01 & OPN1MW + Gi + all-trans-retinal \\
+    9I3T & OPN1MW + all-trans-retinal \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-% ---- Table: open/closed set
-\begin{table}[p]
-  \centering
-  \caption{Open/closed benchmark set (13 receptors, 22 structures).}
-  \label{tab:states}
-  \footnotesize
-  \begin{tabular}{lllp{7.5cm}}
-    \toprule
-    Receptor & State & PDB & Contents \\
-    \midrule
-    GPR84 & closed & 9WIJ & receptor + GLPG1205 (NAM) \\
-    GPR6 & open & 8TYW & receptor + Gs \\
-    GPR6 & closed & 8T1V & receptor + inverse agonist \\
-    ADORA3 & open & 8X17 & receptor + Gi + Cl-IB-MECA \\
-    ADORA3 & closed & 9EHS & receptor + antagonist \\
-    ADRA1A & open & 8THK & receptor + G protein + agonist \\
-    ADRA1A & closed & 9M4Q & receptor + doxazosin \\
-    HRH4 & open & 8YN9 & receptor + Gi + histamine \\
-    HRH4 & closed & 9JG1 & receptor + adriforant \\
-    MCHR1 & open & 8WWH & receptor + Gi \\
-    NMBR & open & 8H0P & receptor + Gq + NMB30 peptide \\
-    NMBR & closed & 9JF4 & receptor + PD 168368 \\
-    NPFF2 & open & 9M1O & receptor + Gi + NPFF peptide \\
-    NPFF2 & closed & 9JG0 & receptor \\
-    FZD1 & open & 8J9N & receptor + G protein \\
-    FZD1 & closed & 8J9O & receptor \\
-    ADGRE5 & open & 8IKL & receptor (7TM subunit) + G13 \\
-    ADGRE5 & closed & 8IKJ & receptor (with GAIN domain) \\
-    OPN1SW & open & 8Y02 & receptor + Gi + all-trans-retinal \\
-    OPN1SW & closed & 9QP4 & receptor + all-trans-retinal \\
-    OPN1MW & open & 8Y01 & receptor + Gi + all-trans-retinal \\
-    OPN1MW & closed & 9I3T & receptor + all-trans-retinal \\
-    \bottomrule
-  \end{tabular}
-\end{table}
 
 % ---- Table: summary
 \begin{table}[p]
